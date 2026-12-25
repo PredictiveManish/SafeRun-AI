@@ -90,11 +90,7 @@ class DefaultToCheckGroup(click.Group):
     help="API key for the backend (sent as X-API-Key).",
 )
 @click.pass_context
-<<<<<<< HEAD
-def cli(ctx, api_url):
-=======
-def cli(ctx, file, api_url, api_key):
->>>>>>> 67b49f012210b5ecd0c8daec8a127bebb7c6b071
+def cli(ctx, api_url, api_key):
     """
     SafeRun AI - Security check for Python files.
 

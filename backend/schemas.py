@@ -53,6 +53,8 @@ class ExecuteResponse(BaseModel):
     container_status: str
     explanation: str
     backend: str = "isolated_process"
+    stdout_truncated: bool = False
+    stderr_truncated: bool = False
 
 
 # /history

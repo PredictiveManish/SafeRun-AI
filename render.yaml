@@ -15,6 +15,8 @@ services:
         value: ghcr.io/predictivemanish/saferun-ai-sandbox:latest
       - key: SANDBOX_MODE
         value: auto
+      - key: SAFERUN_ALLOW_ANONYMOUS
+        value: "1"
       - key: PYTHONUNBUFFERED
         value: "1"
     disk:

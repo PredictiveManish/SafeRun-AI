@@ -56,6 +56,7 @@ def test_scanner_detects_dunder_jailbreak_with_line():
 
 
 def test_api_health_policy_scan_and_execute():
+    headers = {"X-API-Key": "test-key", "X-Admin-Key": "test-admin-key"}
     with TestClient(app) as client:
         h = client.get("/health")
         assert h.status_code == 200
@@ -65,11 +66,13 @@ def test_api_health_policy_scan_and_execute():
         assert p.status_code == 200
         assert "policy" in p.json()
 
-        scan = client.post("/scan", json={"code": "import math\nprint(math.pi)"})
+        scan = client.post(
+            "/scan", json={"code": "import math\nprint(math.pi)"}, headers=headers
+        )
         assert scan.status_code == 200
         assert scan.json()["risk_level"] == "LOW"
 
-        exe = client.post("/execute", json={"code": "print(6 * 7)"})
+        exe = client.post("/execute", json={"code": "print(6 * 7)"}, headers=headers)
         assert exe.status_code == 200
         assert exe.json()["status"] == "success"
         assert exe.json()["stdout"].strip() == "42"
