@@ -2,6 +2,8 @@ max_execution_time_seconds: 10
 max_memory_mb: 256
 max_cpu_cores: 1
 max_code_size_kb: 100
+# Cap on captured stdout/stderr per execution (bytes).
+max_output_bytes: 65536
 network_enabled: false
 filesystem_write_enabled: false
 allowed_imports:
@@ -43,4 +45,7 @@ blocked_calls:
   - os.removedirs
   - shutil.rmtree
   - shutil.move
-  - open
+# NOTE: "open" is intentionally NOT in blocked_calls. Write-mode open() is
+# reported by the scanner as "file_write" and governed by
+# filesystem_write_enabled above; read-mode open() is not dangerous (the
+# sandbox root filesystem is read-only).

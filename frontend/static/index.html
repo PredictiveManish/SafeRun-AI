@@ -249,6 +249,21 @@
       <div class="subtitle">Static AST Auditor, Sandbox & MCP</div>
     </div>
 
+<<<<<<< HEAD
+=======
+    <div class="sidebar-section">
+      <h3>API Key</h3>
+      <input id="apiKeyInput" type="password" placeholder="X-API-Key"
+             autocomplete="off" oninput="saveApiKey()"
+             style="width:100%; padding:0.45rem 0.55rem; border-radius:6px;
+                    border:1px solid #334155; background:#0f172a; color:#e2e8f0;
+                    font-size:0.85rem;">
+      <div style="font-size:0.72rem; color:#64748b; margin-top:0.4rem;">
+        Required by the backend. Stored in this browser only.
+      </div>
+    </div>
+    
+>>>>>>> 67b49f012210b5ecd0c8daec8a127bebb7c6b071
     <div class="sidebar-section">
       <h3>Active Sandbox</h3>
       <div id="backend-pill" class="pill">
@@ -358,6 +373,7 @@
       bypass: `# Dynamic obfuscated eval - enable Override to watch the runtime guard block it\nfn = __builtins__["ev" + "al"]\nprint(fn("2 + 2"))`
     };
 
+<<<<<<< HEAD
     let lastReport = null;
 
     function loadPreset(name) {
@@ -376,6 +392,32 @@
       loadPreset('safe');
       const origin = window.location.origin;
       document.getElementById('sidebar-mcp-url').textContent = origin + '/mcp';
+=======
+    // ---- authentication ---------------------------------------------------
+    // The backend refuses /scan, /execute and /history without an API key.
+    function apiKey() {
+      return (localStorage.getItem('saferun_api_key') || '').trim();
+    }
+    function authHeaders(withJson = true) {
+      const headers = withJson ? {'Content-Type': 'application/json'} : {};
+      const key = apiKey();
+      if (key) headers['X-API-Key'] = key;
+      return headers;
+    }
+    function saveApiKey() {
+      const el = document.getElementById('apiKeyInput');
+      if (el) localStorage.setItem('saferun_api_key', el.value.trim());
+    }
+    function loadApiKey() {
+      const el = document.getElementById('apiKeyInput');
+      if (el) el.value = apiKey();
+    }
+    const AUTH_ERROR = 'API key required. Enter it in the sidebar.';
+    loadApiKey();
+
+    // Check backend on load
+    checkBackend();
+>>>>>>> 67b49f012210b5ecd0c8daec8a127bebb7c6b071
 
       try {
         const [healthRes, policyRes, mcpRes] = await Promise.all([
@@ -415,12 +457,21 @@
       try {
         const res = await fetch('/scan', {
           method: 'POST',
+<<<<<<< HEAD
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ code })
         });
         const data = await res.json();
         lastReport = { type: 'scan', ...data };
         document.getElementById('export-btn').disabled = false;
+=======
+          headers: authHeaders(),
+          body: JSON.stringify({code})
+        });
+        if (resp.status === 401 || resp.status === 503) throw new Error(AUTH_ERROR);
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Scan failed');
+>>>>>>> 67b49f012210b5ecd0c8daec8a127bebb7c6b071
         renderScanResult(data);
       } catch (e) {
         renderError('Scan failed: ' + e.message);
@@ -518,10 +569,27 @@
       try {
         const listRes = await fetch('/mcp', {
           method: 'POST',
+<<<<<<< HEAD
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
         });
         const listJson = await listRes.json();
+=======
+          headers: authHeaders(),
+          body: JSON.stringify({code, override})
+        });
+        if (resp.status === 401 || resp.status === 503) throw new Error(AUTH_ERROR);
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Execution failed');
+        renderExecResult(data);
+        loadHistory(); // Refresh history after execution
+      } catch(e) {
+        resultArea.innerHTML = `<div class="result-card" style="color:#ef4444;">❌ Error: ${escapeHtml(e.message)}</div>`;
+      } finally {
+        executeBtn.disabled = false;
+      }
+    }
+>>>>>>> 67b49f012210b5ecd0c8daec8a127bebb7c6b071
 
         const callRes = await fetch('/mcp', {
           method: 'POST',
@@ -555,10 +623,21 @@
     async function loadHistory() {
       const el = document.getElementById('history-list');
       try {
+<<<<<<< HEAD
         const res = await fetch('/history?limit=15');
         const rows = await res.json();
         if (!rows.length) {
           el.innerHTML = '<div class="muted">No executions recorded yet.</div>';
+=======
+        const resp = await fetch(`${API_BASE}/history`, {headers: authHeaders(false)});
+        if (resp.status === 401 || resp.status === 503) {
+          area.innerHTML = '<p style="color:#f59e0b;">' + AUTH_ERROR + '</p>';
+          return;
+        }
+        const data = await resp.json();
+        if (data.length === 0) {
+          area.innerHTML = '<p style="color:#94a3b8;">No executions yet. Try running some code!</p>';
+>>>>>>> 67b49f012210b5ecd0c8daec8a127bebb7c6b071
           return;
         }
         el.innerHTML = rows.map(r => `
