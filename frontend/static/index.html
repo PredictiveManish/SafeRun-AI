@@ -3,348 +3,627 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SafeRun AI — Python Security Scanner, Sandbox & MCP Server</title>
+  <title>SafeRun AI — Python Security & Sandbox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0b1120;
-      --surface: #111827;
-      --surface-2: #1e293b;
-      --border: #283548;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
+      --bg: #09090b;
+      --panel: #111114;
+      --surface: #18181b;
+      --surface-hover: #202025;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #f4f4f5;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
       --accent: #38bdf8;
-      --primary: #3b82f6;
       --green: #22c55e;
-      --yellow: #f59e0b;
+      --amber: #f59e0b;
       --red: #ef4444;
+      --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
+
     body {
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-family: var(--sans);
       background: var(--bg);
       color: var(--text);
-      display: flex;
       min-height: 100vh;
-    }
-    .sidebar {
-      width: 280px;
-      background: var(--surface);
-      padding: 1.5rem;
-      border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 1.5rem;
-      flex-shrink: 0;
+      -webkit-font-smoothing: antialiased;
     }
-    .logo { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; }
-    .logo span { color: var(--accent); }
-    .subtitle { font-size: 0.78rem; color: var(--muted); margin-top: 0.25rem; }
-    .sidebar-section h3 {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      margin-bottom: 0.6rem;
+
+    /* Top Bar */
+    .topbar {
+      height: 56px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 9, 11, 0.85);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      gap: 16px;
     }
-    .pill {
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #27272a, #18181b);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--panel);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .nav-tab {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s;
+    }
+
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill {
       display: inline-flex;
       align-items: center;
-      gap: 0.45rem;
-      padding: 0.35rem 0.7rem;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
       border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      background: rgba(56, 189, 248, 0.12);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.28);
     }
-    .policy-item {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      font-size: 0.84rem;
-      color: #cbd5e1;
-      margin-bottom: 0.35rem;
-    }
-    .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-    .dot.green { background: var(--green); }
-    .dot.red { background: var(--red); }
-    .dot.blue { background: var(--accent); }
 
-    .main {
-      flex: 1;
-      padding: 1.75rem 2rem;
-      overflow-y: auto;
-      max-width: 1200px;
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-muted);
     }
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1.25rem;
-      flex-wrap: wrap;
-      gap: 1rem;
-    }
-    .header h1 { font-size: 1.5rem; font-weight: 700; }
-    .tabs {
-      display: flex;
-      gap: 0.5rem;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 1.25rem;
-    }
-    .tab-btn {
-      background: transparent;
-      color: var(--muted);
-      border: none;
-      border-bottom: 2px solid transparent;
-      border-radius: 0;
-      padding: 0.65rem 1rem;
-      font-weight: 600;
+    .status-dot.live { background: var(--green); box-shadow: 0 0 8px rgba(34, 197, 94, 0.5); }
+    .status-dot.err { background: var(--red); }
+
+    /* Buttons */
+    .btn {
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 500;
+      border-radius: 7px;
+      padding: 7px 13px;
       cursor: pointer;
-      font-size: 0.9rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid transparent;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
     }
-    .tab-btn.active {
-      color: var(--accent);
-      border-bottom-color: var(--accent);
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-secondary);
+      border-color: var(--border);
     }
+    .btn-ghost:hover:not(:disabled) { background: var(--surface); color: var(--text); }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-hover); }
+    .btn-primary {
+      background: #fafafa;
+      color: #09090b;
+      font-weight: 600;
+    }
+    .btn-primary:hover:not(:disabled) { background: #e4e4e7; }
+
+    /* Main Container */
+    .container {
+      flex: 1;
+      width: 100%;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px 32px;
+    }
+
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
 
-    .presets {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.9rem;
-      align-items: center;
+    /* Split Workbench */
+    .workbench-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 16px;
+      align-items: start;
     }
-    .presets-label { font-size: 0.78rem; color: var(--muted); margin-right: 0.25rem; }
-    .preset-chip {
-      background: var(--surface-2);
-      color: #cbd5e1;
-      border: 1px solid var(--border);
-      padding: 0.35rem 0.75rem;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 500;
-      cursor: pointer;
-    }
-    .preset-chip:hover { border-color: var(--accent); color: white; }
 
-    .button-group { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
-    button.action {
-      padding: 0.6rem 1.1rem;
-      border: none;
-      border-radius: 8px;
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 12px;
       font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .preset-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .preset-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: var(--sans);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
       cursor: pointer;
       transition: all 0.15s;
-      font-size: 0.88rem;
+    }
+    .preset-btn:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface); }
+    .preset-btn.active { color: var(--text); background: var(--surface); border-color: var(--border-strong); }
+
+    /* Editor */
+    .editor-wrap {
+      display: flex;
+      background: #0c0c0e;
+      min-height: 360px;
+    }
+
+    .gutter {
+      padding: 16px 10px 16px 14px;
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--text-muted);
+      user-select: none;
+      border-right: 1px solid var(--border);
+      min-width: 44px;
+    }
+
+    textarea#code-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.65;
+      resize: vertical;
+      min-height: 360px;
+      outline: none;
+      tab-size: 4;
+    }
+    textarea#code-input::placeholder { color: var(--text-muted); }
+
+    .editor-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--panel);
+    }
+
+    .override-label {
       display: inline-flex;
       align-items: center;
-      gap: 0.45rem;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
     }
-    button.action:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary { background: var(--primary); color: white; }
-    .btn-primary:hover:not(:disabled) { background: #2563eb; }
-    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover:not(:disabled) { background: #293548; }
-    .btn-danger { background: var(--red); color: white; }
+    .override-label input { accent-color: var(--amber); cursor: pointer; }
 
-    textarea {
-      width: 100%;
-      min-height: 230px;
+    .kbd {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      color: var(--text);
-      padding: 1rem 1.2rem;
-      font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
-      font-size: 0.9rem;
-      line-height: 1.55;
-      resize: vertical;
-      margin-bottom: 1rem;
+      padding: 1px 5px;
+      border-radius: 4px;
     }
-    textarea:focus { outline: none; border-color: var(--primary); }
 
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 1.25rem;
-      margin-bottom: 1.25rem;
-    }
-    .card-header {
+    /* Inspector / Results */
+    .inspector-body {
+      padding: 16px;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 0.9rem;
-      flex-wrap: wrap;
-      gap: 0.5rem;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 410px;
     }
+
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--text-muted);
+      gap: 8px;
+    }
+    .empty-state strong { color: var(--text-secondary); font-weight: 500; font-size: 14px; }
+    .empty-state p { font-size: 13px; max-width: 320px; line-height: 1.5; }
+
     .badge {
-      display: inline-block;
-      padding: 0.22rem 0.7rem;
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
       border-radius: 999px;
-      font-size: 0.76rem;
-      font-weight: 700;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
       text-transform: uppercase;
     }
-    .badge-LOW, .badge-success { background: rgba(34,197,94,0.16); color: #4ade80; }
-    .badge-MEDIUM, .badge-timeout { background: rgba(245,158,11,0.16); color: #fbbf24; }
-    .badge-HIGH, .badge-BLOCKED, .badge-CRITICAL, .badge-error { background: rgba(239,68,68,0.16); color: #f87171; }
+    .badge-LOW, .badge-success { background: rgba(34, 197, 94, 0.12); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.25); }
+    .badge-MEDIUM, .badge-timeout { background: rgba(245, 158, 11, 0.12); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.25); }
+    .badge-HIGH, .badge-BLOCKED, .badge-CRITICAL, .badge-error { background: rgba(239, 68, 68, 0.12); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.25); }
 
-    .finding-row {
-      display: grid;
-      grid-template-columns: 70px 90px 150px 1fr;
-      gap: 0.75rem;
-      padding: 0.65rem 0.75rem;
-      border-top: 1px solid var(--border);
-      font-size: 0.84rem;
+    .summary-bar {
+      display: flex;
       align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
     }
-    .finding-row:first-child { border-top: none; }
-    .code-box {
-      background: #090d16;
+
+    .meta-row {
+      display: flex;
+      gap: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .terminal-box {
+      background: #09090b;
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 0.9rem 1rem;
-      font-family: 'JetBrains Mono', Consolas, monospace;
-      font-size: 0.83rem;
-      white-space: pre-wrap;
-      word-break: break-word;
-      color: #cbd5e1;
-      max-height: 280px;
-      overflow-y: auto;
+      overflow: hidden;
     }
-    .history-item {
+    .terminal-head {
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 0.75rem 0;
-      border-bottom: 1px solid var(--border);
-      font-size: 0.85rem;
-      gap: 1rem;
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.02);
     }
-    .history-item:last-child { border-bottom: none; }
-    .muted { color: var(--muted); font-size: 0.83rem; }
-    .override-toggle {
-      display: inline-flex;
+    .terminal-content {
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 220px;
+      overflow-y: auto;
+      color: #e4e4e7;
+    }
+    .terminal-content.stderr { color: #fca5a5; }
+
+    .finding-list {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .finding-item {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.01);
+    }
+    .finding-item:first-child { border-top: none; }
+    .finding-top {
+      display: flex;
       align-items: center;
-      gap: 0.4rem;
-      font-size: 0.84rem;
-      color: var(--yellow);
-      cursor: pointer;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
     }
-    @media (max-width: 860px) {
-      body { flex-direction: column; }
-      .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
-      .finding-row { grid-template-columns: 1fr; gap: 0.25rem; }
+    .finding-loc { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+    .finding-msg { font-size: 13px; color: var(--text); }
+    .finding-snip {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      background: #09090b;
+      padding: 4px 8px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+
+    .explanation-box {
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 12px;
+      border-radius: 8px;
+    }
+
+    /* Policy Strip */
+    .policy-strip {
+      margin-top: 16px;
+      padding: 12px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .policy-items { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+    .policy-kv { display: inline-flex; align-items: center; gap: 6px; }
+    .policy-kv span { color: var(--text-muted); }
+
+    /* MCP & History Layouts */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .table th {
+      text-align: left;
+      padding: 10px 16px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+    }
+    .table td {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+    .table tr:last-child td { border-bottom: none; }
+    .mono { font-family: var(--mono); font-size: 12px; }
+
+    @media (max-width: 960px) {
+      .workbench-grid, .two-col { grid-template-columns: 1fr; }
+      .topbar { padding: 0 14px; }
+      .container { padding: 14px; }
+      .status-pill { display: none; }
     }
   </style>
 </head>
 <body>
-  <aside class="sidebar">
-    <div>
-      <div class="logo">SafeRun <span>AI</span></div>
-      <div class="subtitle">Static AST Auditor, Sandbox & MCP</div>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">&gt;_</div>
+      <span>SafeRun AI</span>
     </div>
 
-    <div class="sidebar-section">
-      <h3>Active Sandbox</h3>
-      <div id="backend-pill" class="pill">
-        <span class="dot blue"></span>
-        <span id="backend-name">Detecting...</span>
+    <nav class="nav-tabs" aria-label="Primary">
+      <button class="nav-tab active" onclick="switchTab('workbench', this)">Workbench</button>
+      <button class="nav-tab" onclick="switchTab('mcp', this)">MCP Server</button>
+      <button class="nav-tab" onclick="switchTab('history', this)">Audit Log</button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="status-pill" id="status-pill" title="Active execution backend">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="backend-name">Connecting...</span>
       </div>
-      <div id="isolation-layers" style="margin-top: 0.75rem;"></div>
+      <button class="btn btn-ghost" onclick="exportReport()" id="export-btn" disabled>Export JSON</button>
     </div>
+  </header>
 
-    <div class="sidebar-section">
-      <h3>Policy Limits</h3>
-      <div class="policy-item"><span class="dot green"></span> <span id="lim-time">Timeout: 10s</span></div>
-      <div class="policy-item"><span class="dot green"></span> <span id="lim-mem">Memory: 256 MB</span></div>
-      <div class="policy-item"><span class="dot red"></span> <span id="lim-net">Network: Disabled</span></div>
-      <div class="policy-item"><span class="dot red"></span> <span id="lim-fs">FS Write: Disabled</span></div>
-    </div>
-
-    <div class="sidebar-section">
-      <h3>MCP Endpoint</h3>
-      <div class="muted" style="word-break: break-all;" id="sidebar-mcp-url">/mcp</div>
-    </div>
-  </aside>
-
-  <main class="main">
-    <div class="header">
-      <h1>AI Code Security & Sandbox Workbench</h1>
-      <div class="button-group">
-        <button class="action btn-secondary" onclick="exportReport()" id="export-btn" disabled>Export JSON</button>
-      </div>
-    </div>
-
-    <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab('workbench', this)">Sandbox Workbench</button>
-      <button class="tab-btn" onclick="switchTab('mcp', this)">MCP Server (AI Agents)</button>
-      <button class="tab-btn" onclick="switchTab('history', this)">Audit History</button>
-    </div>
-
+  <main class="container">
     <!-- WORKBENCH TAB -->
     <section id="tab-workbench" class="tab-panel active">
-      <div class="presets">
-        <span class="presets-label">Presets:</span>
-        <button class="preset-chip" onclick="loadPreset('safe')">Safe Analytics</button>
-        <button class="preset-chip" onclick="loadPreset('jailbreak')">Python Jailbreak</button>
-        <button class="preset-chip" onclick="loadPreset('rce')">Subprocess RCE</button>
-        <button class="preset-chip" onclick="loadPreset('dos')">Infinite Loop DoS</button>
-        <button class="preset-chip" onclick="loadPreset('bypass')">Runtime Guard Bypass</button>
+      <div class="workbench-grid">
+        <!-- Left: Code Editor -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Python Input</span>
+            <div class="preset-bar">
+              <button class="preset-btn active" onclick="loadPreset('safe', this)">Safe Analytics</button>
+              <button class="preset-btn" onclick="loadPreset('jailbreak', this)">Jailbreak</button>
+              <button class="preset-btn" onclick="loadPreset('rce', this)">Subprocess RCE</button>
+              <button class="preset-btn" onclick="loadPreset('dos', this)">Infinite Loop</button>
+              <button class="preset-btn" onclick="loadPreset('bypass', this)">Runtime Guard</button>
+            </div>
+          </div>
+
+          <div class="editor-wrap">
+            <div class="gutter" id="editor-gutter">1</div>
+            <textarea id="code-input" spellcheck="false" placeholder="Paste AI-generated Python code..."></textarea>
+          </div>
+
+          <div class="editor-footer">
+            <label class="override-label">
+              <input type="checkbox" id="override-checkbox">
+              <span>Override static block (test runtime guard)</span>
+            </label>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button class="btn btn-secondary" onclick="scanCode()" id="scan-btn">Scan AST</button>
+              <button class="btn btn-primary" onclick="executeCode()" id="run-btn">
+                Run in Sandbox <span class="kbd">Ctrl+↵</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Inspector -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Security & Execution Inspector</span>
+            <span class="mono" style="color:var(--text-muted);" id="inspector-subtitle">Ready</span>
+          </div>
+          <div class="inspector-body" id="result-area">
+            <div class="empty-state">
+              <strong>No execution yet</strong>
+              <p>Select a preset or paste Python code, then click <b>Scan AST</b> to audit statically or <b>Run in Sandbox</b> to execute safely.</p>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <textarea id="code-input" spellcheck="false" placeholder="Paste AI-generated Python code here to scan or run safely..."></textarea>
-
-      <div class="button-group" style="margin-bottom: 1.25rem;">
-        <button class="action btn-secondary" onclick="scanCode()" id="scan-btn">Scan Code (AST)</button>
-        <button class="action btn-primary" onclick="executeCode()" id="run-btn">Run in Sandbox</button>
-        <label class="override-toggle">
-          <input type="checkbox" id="override-checkbox">
-          Override static block (tests runtime guard)
-        </label>
+      <!-- Compact Policy & Isolation Footer -->
+      <div class="policy-strip">
+        <div class="policy-items">
+          <div class="policy-kv"><span>Timeout</span> <strong id="lim-time">10s</strong></div>
+          <div class="policy-kv"><span>Memory</span> <strong id="lim-mem">256 MB</strong></div>
+          <div class="policy-kv"><span>Network</span> <strong id="lim-net">Disabled</strong></div>
+          <div class="policy-kv"><span>FS Write</span> <strong id="lim-fs">Disabled</strong></div>
+        </div>
+        <div class="mono" style="color:var(--text-muted);" id="isolation-summary">AST + Runtime Guard</div>
       </div>
-
-      <div id="result-area"></div>
     </section>
 
-    <!-- MCP TAB -->
+    <!-- MCP SERVER TAB -->
     <section id="tab-mcp" class="tab-panel">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <strong>Remote Streamable HTTP MCP Endpoint</strong>
-            <div class="muted">Connect Claude Desktop, Cursor, Windsurf, or Antigravity directly to your live SafeRun instance.</div>
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Remote Streamable HTTP (/mcp)</span>
+            <button class="btn btn-ghost" style="padding:4px 10px; font-size:12px;" onclick="copyEl('mcp-http-config', this)">Copy</button>
           </div>
-          <button class="action btn-primary" onclick="testMcpLive()">Test MCP Live</button>
-        </div>
-        <div class="code-box" id="mcp-http-config">Loading...</div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <strong>Local CLI Stdio MCP (<code>pip install saferun-ai</code>)</strong>
-            <div class="muted">Run SafeRun as a local stdio MCP server that proxies to this backend or runs locally with <code>--local</code>.</div>
+          <div style="padding:16px;">
+            <p style="font-size:13px; color:var(--text-secondary); margin-bottom:12px; line-height:1.5;">
+              Connect Claude Desktop, Cursor, Windsurf, or Antigravity directly to your hosted SafeRun MCP endpoint.
+            </p>
+            <div class="terminal-box">
+              <div class="terminal-content" id="mcp-http-config">Loading...</div>
+            </div>
           </div>
         </div>
-        <div class="code-box" id="mcp-stdio-config">Loading...</div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Local CLI Stdio (saferun mcp)</span>
+            <button class="btn btn-ghost" style="padding:4px 10px; font-size:12px;" onclick="copyEl('mcp-stdio-config', this)">Copy</button>
+          </div>
+          <div style="padding:16px;">
+            <p style="font-size:13px; color:var(--text-secondary); margin-bottom:12px; line-height:1.5;">
+              Install <span class="mono">pip install saferun-ai</span> to run as a local stdio MCP server (add <span class="mono">--local</span> for offline mode).
+            </p>
+            <div class="terminal-box">
+              <div class="terminal-content" id="mcp-stdio-config">Loading...</div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div id="mcp-test-output"></div>
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Live MCP Endpoint Verification</span>
+          <button class="btn btn-primary" onclick="testMcpLive()" id="mcp-test-btn">Test JSON-RPC 2.0</button>
+        </div>
+        <div style="padding:16px;" id="mcp-test-output">
+          <span style="font-size:13px; color:var(--text-muted);">Click <b>Test JSON-RPC 2.0</b> to run <span class="mono">tools/list</span> and <span class="mono">tools/call (scan_python_code)</span> against <span class="mono" id="mcp-url-label">/mcp</span>.</span>
+        </div>
+      </div>
     </section>
 
-    <!-- HISTORY TAB -->
+    <!-- AUDIT LOG TAB -->
     <section id="tab-history" class="tab-panel">
-      <div class="card">
-        <div class="card-header">
-          <strong>Recent Sandbox Executions</strong>
-          <button class="action btn-secondary" onclick="loadHistory()">Refresh</button>
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Recent Sandbox Executions</span>
+          <button class="btn btn-secondary" style="padding:4px 10px; font-size:12px;" onclick="loadHistory()">Refresh</button>
         </div>
-        <div id="history-list" class="muted">Loading...</div>
+        <div id="history-list" style="padding:16px; color:var(--text-muted); font-size:13px;">Loading...</div>
       </div>
     </section>
   </main>
@@ -354,19 +633,39 @@
       safe: `import math, statistics, json\n\ndata = [12, 18, 25, 31, 42, 55]\nreport = {\n    "mean": round(statistics.mean(data), 2),\n    "stdev": round(statistics.stdev(data), 2),\n    "sqrt_sum": round(math.sqrt(sum(data)), 2),\n}\nprint(json.dumps(report, indent=2))`,
       jailbreak: `# Classic Python sandbox escape attempt\nprint((()).__class__.__bases__[0].__subclasses__())`,
       rce: `import subprocess\nresult = subprocess.run(["whoami"], capture_output=True, text=True)\nprint(result.stdout)`,
-      dos: `# Unbounded loop - caught by AST scanner & killed by sandbox timeout\nwhile True:\n    x = 1 + 1`,
-      bypass: `# Dynamic obfuscated eval - enable Override to watch the runtime guard block it\nfn = __builtins__["ev" + "al"]\nprint(fn("2 + 2"))`
+      dos: `# Unbounded loop — flagged by AST & killed by timeout\nwhile True:\n    x = 1 + 1`,
+      bypass: `# Dynamic obfuscated eval — enable Override to test runtime guard\nfn = __builtins__["ev" + "al"]\nprint(fn("2 + 2"))`
     };
 
     let lastReport = null;
+    const codeInput = document.getElementById('code-input');
+    const gutter = document.getElementById('editor-gutter');
 
-    function loadPreset(name) {
-      document.getElementById('code-input').value = PRESETS[name] || '';
+    function updateGutter() {
+      const count = (codeInput.value.match(/\n/g) || []).length + 1;
+      gutter.innerHTML = Array.from({ length: count }, (_, i) => i + 1).join('<br>');
+    }
+
+    codeInput.addEventListener('input', updateGutter);
+    codeInput.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        executeCode();
+      }
+    });
+
+    function loadPreset(name, btn) {
+      codeInput.value = PRESETS[name] || '';
+      updateGutter();
+      if (btn) {
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      }
     }
 
     function switchTab(name, btn) {
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
       document.getElementById('tab-' + name).classList.add('active');
       btn.classList.add('active');
       if (name === 'history') loadHistory();
@@ -374,59 +673,59 @@
 
     async function initApp() {
       loadPreset('safe');
-      const origin = window.location.origin;
-      document.getElementById('sidebar-mcp-url').textContent = origin + '/mcp';
+      document.getElementById('mcp-url-label').textContent = window.location.origin + '/mcp';
 
-      try {
-        const [healthRes, policyRes, mcpRes] = await Promise.allSettled([
-          fetch('/health').then(r => r.ok ? r.json() : Promise.reject(r.status)),
-          fetch('/policy').then(r => r.ok ? r.json() : Promise.reject(r.status)),
-          fetch('/mcp').then(r => r.ok ? r.json() : Promise.reject(r.status))
-        ]);
+      const [healthRes, policyRes, mcpRes] = await Promise.allSettled([
+        fetch('/health').then(r => r.ok ? r.json() : Promise.reject(r.status)),
+        fetch('/policy').then(r => r.ok ? r.json() : Promise.reject(r.status)),
+        fetch('/mcp').then(r => r.ok ? r.json() : Promise.reject(r.status))
+      ]);
 
-        if (healthRes.status === 'fulfilled') {
-          const health = healthRes.value;
-          document.getElementById('backend-name').textContent =
-            health.sandbox_backend === 'docker' ? 'Docker Container' : 'Isolated Process + Guard';
-          const layersEl = document.getElementById('isolation-layers');
-          layersEl.innerHTML = (health.isolation_layers || [])
-            .map(l => `<div class="policy-item"><span class="dot blue"></span><span>${escapeHtml(l)}</span></div>`)
-            .join('');
-        } else {
-          document.getElementById('backend-name').textContent = 'Offline / Error';
+      const dot = document.getElementById('status-dot');
+      if (healthRes.status === 'fulfilled') {
+        const health = healthRes.value;
+        dot.classList.add('live');
+        document.getElementById('backend-name').textContent =
+          health.sandbox_backend === 'docker' ? 'Docker Sandbox' : 'Isolated Process';
+        if (health.isolation_layers?.length) {
+          document.getElementById('isolation-summary').textContent =
+            health.isolation_layers.slice(0, 3).join(' · ');
         }
+      } else {
+        dot.classList.add('err');
+        document.getElementById('backend-name').textContent = 'Offline';
+      }
 
-        if (policyRes.status === 'fulfilled') {
-          const pol = policyRes.value.policy || {};
-          document.getElementById('lim-time').textContent = `Timeout: ${pol.max_execution_time_seconds ?? 10}s`;
-          document.getElementById('lim-mem').textContent = `Memory: ${pol.max_memory_mb ?? 256} MB`;
-          document.getElementById('lim-net').textContent = `Network: ${pol.network_enabled ? 'Enabled' : 'Disabled'}`;
-          document.getElementById('lim-fs').textContent = `FS Write: ${pol.filesystem_write_enabled ? 'Enabled' : 'Disabled'}`;
-        }
+      if (policyRes.status === 'fulfilled') {
+        const pol = policyRes.value.policy || {};
+        document.getElementById('lim-time').textContent = `${pol.max_execution_time_seconds ?? 10}s`;
+        document.getElementById('lim-mem').textContent = `${pol.max_memory_mb ?? 256} MB`;
+        document.getElementById('lim-net').textContent = pol.network_enabled ? 'Enabled' : 'Disabled';
+        document.getElementById('lim-fs').textContent = pol.filesystem_write_enabled ? 'Enabled' : 'Disabled';
+      }
 
-        if (mcpRes.status === 'fulfilled') {
-          const mcpData = mcpRes.value;
-          document.getElementById('mcp-http-config').textContent =
-            JSON.stringify(mcpData.client_configs.remote_http, null, 2);
-          document.getElementById('mcp-stdio-config').textContent =
-            JSON.stringify(mcpData.client_configs.local_stdio, null, 2);
-        }
-      } catch (e) {
-        console.error('initApp failed:', e);
-        document.getElementById('backend-name').textContent = 'Offline / Error';
+      if (mcpRes.status === 'fulfilled') {
+        const mcpData = mcpRes.value;
+        document.getElementById('mcp-http-config').textContent =
+          JSON.stringify(mcpData.client_configs.remote_http, null, 2);
+        document.getElementById('mcp-stdio-config').textContent =
+          JSON.stringify(mcpData.client_configs.local_stdio, null, 2);
       }
     }
 
     async function scanCode() {
-      const code = document.getElementById('code-input').value;
-      setBusy(true);
+      setBusy(true, 'Scanning...');
       try {
         const res = await fetch('/scan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code })
+          body: JSON.stringify({ code: codeInput.value })
         });
         const data = await res.json();
+        if (!res.ok) {
+          renderError(data.detail || 'Scan failed.');
+          return;
+        }
         lastReport = { type: 'scan', ...data };
         document.getElementById('export-btn').disabled = false;
         renderScanResult(data);
@@ -438,14 +737,13 @@
     }
 
     async function executeCode() {
-      const code = document.getElementById('code-input').value;
       const override = document.getElementById('override-checkbox').checked;
-      setBusy(true);
+      setBusy(true, 'Executing...');
       try {
         const res = await fetch('/execute', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code, override })
+          body: JSON.stringify({ code: codeInput.value, override })
         });
         const data = await res.json();
         if (!res.ok) {
@@ -463,100 +761,118 @@
     }
 
     function renderScanResult(data) {
+      document.getElementById('inspector-subtitle').textContent = 'Static AST Audit';
       const findings = data.findings || [];
       const findingsHtml = findings.length
-        ? findings.map(f => `
-            <div class="finding-row">
-              <span>Line ${f.line}</span>
-              <span class="badge badge-${f.severity}">${escapeHtml(f.severity)}</span>
-              <span>${escapeHtml(f.category)}</span>
-              <div>
-                <div>${escapeHtml(f.message)}</div>
-                ${f.snippet ? `<div class="muted" style="font-family:monospace;">${escapeHtml(f.snippet)}</div>` : ''}
+        ? `<div class="finding-list">${findings.map(f => `
+            <div class="finding-item">
+              <div class="finding-top">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span class="badge badge-${escapeHtml(f.severity)}">${escapeHtml(f.severity)}</span>
+                  <strong style="font-size:12px;">${escapeHtml(f.category)}</strong>
+                </div>
+                <span class="finding-loc">Line ${f.line} · ${escapeHtml(f.rule_id)}</span>
               </div>
+              <div class="finding-msg">${escapeHtml(f.message)}</div>
+              ${f.snippet ? `<div class="finding-snip">${escapeHtml(f.snippet)}</div>` : ''}
             </div>
-          `).join('')
-        : '<div class="muted">No security issues detected.</div>';
+          `).join('')}</div>`
+        : `<div class="explanation-box">No static security issues detected.</div>`;
 
       document.getElementById('result-area').innerHTML = `
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <strong>Static AST Scan Result</strong>
-              <span class="badge badge-${data.risk_level}" style="margin-left:0.5rem;">${escapeHtml(data.risk_level)}</span>
-              ${data.blocked ? '<span class="badge badge-BLOCKED" style="margin-left:0.35rem;">BLOCKED</span>' : ''}
-            </div>
+        <div class="summary-bar">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="badge badge-${escapeHtml(data.risk_level)}">Risk: ${escapeHtml(data.risk_level)}</span>
+            ${data.blocked ? '<span class="badge badge-BLOCKED">Blocked</span>' : '<span class="badge badge-LOW">Allowed</span>'}
           </div>
-          <p style="margin-bottom:1rem; font-size:0.9rem;">${escapeHtml(data.explanation || '')}</p>
-          <div>${findingsHtml}</div>
+          <span class="meta-row">${findings.length} finding(s)</span>
         </div>
+        ${findingsHtml}
+        <div class="explanation-box">${escapeHtml(data.explanation || '')}</div>
       `;
     }
 
     function renderExecuteResult(data) {
+      document.getElementById('inspector-subtitle').textContent =
+        `${data.execution_time.toFixed(3)}s · ${data.backend || 'isolated_process'}`;
+
+      const stdoutBlock = data.stdout ? `
+        <div class="terminal-box">
+          <div class="terminal-head"><span>stdout</span><span>exit ${data.exit_code}</span></div>
+          <div class="terminal-content">${escapeHtml(data.stdout)}</div>
+        </div>` : '';
+
+      const stderrBlock = data.stderr ? `
+        <div class="terminal-box" style="border-color:rgba(239,68,68,0.3);">
+          <div class="terminal-head" style="color:#fca5a5;"><span>stderr</span><span>exit ${data.exit_code}</span></div>
+          <div class="terminal-content stderr">${escapeHtml(data.stderr)}</div>
+        </div>` : '';
+
       document.getElementById('result-area').innerHTML = `
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <strong>Sandbox Execution</strong>
-              <span class="badge badge-${data.status}" style="margin-left:0.5rem;">${escapeHtml(data.status)}</span>
-              <span class="badge badge-${data.risk_level}" style="margin-left:0.35rem;">Risk: ${escapeHtml(data.risk_level)}</span>
-            </div>
-            <span class="muted">${data.execution_time.toFixed(3)}s · backend: ${escapeHtml(data.backend || 'isolated_process')} · exit: ${data.exit_code}</span>
+        <div class="summary-bar">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="badge badge-${escapeHtml(data.status)}">${escapeHtml(data.status)}</span>
+            <span class="badge badge-${escapeHtml(data.risk_level)}">Risk: ${escapeHtml(data.risk_level)}</span>
           </div>
-          ${data.stdout ? `<div class="muted" style="margin-bottom:0.35rem;">stdout</div><div class="code-box" style="margin-bottom:0.9rem;">${escapeHtml(data.stdout)}</div>` : ''}
-          ${data.stderr ? `<div class="muted" style="margin-bottom:0.35rem; color:#f87171;">stderr</div><div class="code-box" style="margin-bottom:0.9rem; border-color:#7f1d1d;">${escapeHtml(data.stderr)}</div>` : ''}
-          <p style="font-size:0.88rem; color:#cbd5e1;">${escapeHtml(data.explanation || '')}</p>
+          <div class="meta-row">
+            <span>exit: ${data.exit_code}</span>
+            <span>${data.execution_time.toFixed(3)}s</span>
+          </div>
         </div>
+        ${stdoutBlock}
+        ${stderrBlock}
+        <div class="explanation-box">${escapeHtml(data.explanation || '')}</div>
       `;
     }
 
     function renderError(msg) {
+      document.getElementById('inspector-subtitle').textContent = 'Blocked / Error';
       document.getElementById('result-area').innerHTML = `
-        <div class="card" style="border-color:#7f1d1d;">
-          <strong style="color:#f87171;">Blocked / Error</strong>
-          <p style="margin-top:0.5rem; font-size:0.9rem;">${escapeHtml(msg)}</p>
+        <div class="summary-bar">
+          <span class="badge badge-BLOCKED">Refused</span>
+        </div>
+        <div class="explanation-box" style="border-color:rgba(239,68,68,0.3); color:#fca5a5;">
+          ${escapeHtml(msg)}
         </div>
       `;
     }
 
     async function testMcpLive() {
       const out = document.getElementById('mcp-test-output');
-      out.innerHTML = '<div class="card muted">Calling POST /mcp (tools/list + scan_python_code)...</div>';
+      out.innerHTML = '<span style="font-size:13px; color:var(--text-muted);">Sending JSON-RPC 2.0 requests to /mcp...</span>';
       try {
-        const listRes = await fetch('/mcp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
-        });
-        const listJson = await listRes.json();
-
-        const callRes = await fetch('/mcp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 2,
-            method: 'tools/call',
-            params: {
-              name: 'scan_python_code',
-              arguments: { code: PRESETS.jailbreak }
-            }
-          })
-        });
-        const callJson = await callRes.json();
+        const [listRes, callRes] = await Promise.all([
+          fetch('/mcp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+          }).then(r => r.json()),
+          fetch('/mcp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 2,
+              method: 'tools/call',
+              params: { name: 'scan_python_code', arguments: { code: PRESETS.jailbreak } }
+            })
+          }).then(r => r.json())
+        ]);
 
         out.innerHTML = `
-          <div class="card">
-            <div class="card-header"><strong>Live MCP JSON-RPC 2.0 Response</strong><span class="badge badge-success">200 OK</span></div>
-            <div class="muted" style="margin-bottom:0.35rem;">tools/list</div>
-            <div class="code-box" style="margin-bottom:0.9rem;">${escapeHtml(JSON.stringify(listJson, null, 2))}</div>
-            <div class="muted" style="margin-bottom:0.35rem;">tools/call (scan_python_code)</div>
-            <div class="code-box">${escapeHtml(JSON.stringify(callJson, null, 2))}</div>
+          <div class="two-col" style="margin-bottom:0;">
+            <div class="terminal-box">
+              <div class="terminal-head"><span>tools/list</span><span style="color:#4ade80;">200 OK</span></div>
+              <div class="terminal-content">${escapeHtml(JSON.stringify(listRes, null, 2))}</div>
+            </div>
+            <div class="terminal-box">
+              <div class="terminal-head"><span>tools/call · scan_python_code</span><span style="color:#4ade80;">200 OK</span></div>
+              <div class="terminal-content">${escapeHtml(JSON.stringify(callRes, null, 2))}</div>
+            </div>
           </div>
         `;
       } catch (e) {
-        out.innerHTML = `<div class="card" style="color:#f87171;">MCP test failed: ${escapeHtml(e.message)}</div>`;
+        out.innerHTML = `<span style="font-size:13px; color:#f87171;">MCP test failed: ${escapeHtml(e.message)}</span>`;
       }
     }
 
@@ -564,24 +880,43 @@
       const el = document.getElementById('history-list');
       try {
         const res = await fetch('/history?limit=15');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const rows = await res.json();
         if (!rows.length) {
-          el.innerHTML = '<div class="muted">No executions recorded yet.</div>';
+          el.textContent = 'No executions recorded yet.';
           return;
         }
-        el.innerHTML = rows.map(r => `
-          <div class="history-item">
-            <div>
-              <span class="badge badge-${r.risk_level}">${escapeHtml(r.risk_level)}</span>
-              <span class="badge badge-${r.status}" style="margin-left:0.3rem;">${escapeHtml(r.status)}</span>
-              <span class="muted" style="margin-left:0.5rem;">#${r.id} · ${r.code_hash.slice(0, 10)}</span>
-            </div>
-            <div class="muted">${Number(r.execution_time).toFixed(3)}s · ${escapeHtml((r.created_at || '').slice(0, 19))}</div>
-          </div>
-        `).join('');
+        el.style.padding = '0';
+        el.innerHTML = `
+          <table class="table">
+            <thead>
+              <tr><th>ID</th><th>Code Hash</th><th>Risk</th><th>Status</th><th>Duration</th><th>Timestamp</th></tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td class="mono">#${r.id}</td>
+                  <td class="mono">${escapeHtml(r.code_hash.slice(0, 12))}</td>
+                  <td><span class="badge badge-${escapeHtml(r.risk_level)}">${escapeHtml(r.risk_level)}</span></td>
+                  <td><span class="badge badge-${escapeHtml(r.status)}">${escapeHtml(r.status)}</span></td>
+                  <td class="mono">${Number(r.execution_time).toFixed(3)}s</td>
+                  <td class="mono">${escapeHtml((r.created_at || '').slice(0, 19).replace('T', ' '))}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
       } catch (e) {
-        el.innerHTML = '<div class="muted">Failed to load history.</div>';
+        el.textContent = 'Failed to load audit log.';
       }
+    }
+
+    function copyEl(id, btn) {
+      const text = document.getElementById(id).textContent;
+      navigator.clipboard.writeText(text);
+      const orig = btn.textContent;
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = orig; }, 1400);
     }
 
     function exportReport() {
@@ -595,9 +930,12 @@
       URL.revokeObjectURL(url);
     }
 
-    function setBusy(busy) {
+    function setBusy(busy, label) {
       document.getElementById('scan-btn').disabled = busy;
       document.getElementById('run-btn').disabled = busy;
+      if (busy && label) {
+        document.getElementById('inspector-subtitle').textContent = label;
+      }
     }
 
     function escapeHtml(str) {
