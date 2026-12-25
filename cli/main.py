@@ -53,8 +53,16 @@ def check_api(api_url=None):
         sys.exit(1)
 
 
-@click.group(invoke_without_command=True)
-@click.argument("file", type=click.Path(), required=False, default=None)
+class DefaultToCheckGroup(click.Group):
+    """Click group that routes `saferun <file>` to `check <file>` when arg isn't a subcommand."""
+
+    def parse_args(self, ctx, args):
+        if args and args[0] not in self.commands and not args[0].startswith("-"):
+            args = ["check"] + list(args)
+        return super().parse_args(ctx, args)
+
+
+@click.group(cls=DefaultToCheckGroup, invoke_without_command=True)
 @click.option(
     "--api-url",
     envvar="SAFERUN_API_URL",
@@ -62,7 +70,7 @@ def check_api(api_url=None):
     help="Backend API URL",
 )
 @click.pass_context
-def cli(ctx, file, api_url):
+def cli(ctx, api_url):
     """
     SafeRun AI - Security check for Python files.
 
@@ -72,6 +80,7 @@ def cli(ctx, file, api_url):
     Examples:
       saferun script.py          Check if script.py is safe
       saferun run script.py      Execute script.py in sandbox
+      saferun mcp                Run as stdio MCP server
       saferun history            Show recent execution history
 
     \b
@@ -83,10 +92,7 @@ def cli(ctx, file, api_url):
     API_BASE = api_url
 
     if ctx.invoked_subcommand is None:
-        if file:
-            ctx.invoke(check, file=file)
-        else:
-            click.echo(ctx.get_help())
+        click.echo(ctx.get_help())
 
 
 @cli.command()
@@ -265,6 +271,90 @@ def history(ctx, api_url):
             f"{r['created_at'][:19]}"
         )
     click.echo()
+
+
+@cli.command()
+@click.option("--api-url", envvar="SAFERUN_API_URL", hidden=True)
+@click.option(
+    "--local",
+    is_flag=True,
+    help="Run MCP server locally instead of proxying to SAFERUN_API_URL (requires saferun-ai[full]).",
+)
+def mcp(api_url, local):
+    """Run SafeRun as a stdio MCP server for Claude Desktop, Cursor, or Antigravity."""
+    import json
+
+    if api_url:
+        global API_BASE
+        API_BASE = api_url
+
+    local_server = None
+    if local:
+        try:
+            from backend.audit import AuditStore
+            from backend.config import settings
+            from backend.explanations import ExplanationGenerator
+            from backend.mcp_server import SafeRunMCPServer
+            from backend.policy_engine import PolicyEngine
+            from backend.sandbox import SandboxExecutor
+            from backend.scanner import CodeScanner
+
+            local_server = SafeRunMCPServer(
+                scanner=CodeScanner(),
+                policy_engine=PolicyEngine(policy_path=settings.policy_file),
+                sandbox=SandboxExecutor(
+                    image_name=settings.sandbox_image, mode=settings.sandbox_mode
+                ),
+                audit_store=AuditStore(db_url=settings.database_url),
+                explanation_gen=ExplanationGenerator(api_key=settings.sarvam_api_key),
+            )
+        except ImportError as e:
+            click.secho(
+                f"Local MCP mode requires backend dependencies (pip install saferun-ai[full]): {e}",
+                fg="red",
+                err=True,
+            )
+            sys.exit(1)
+
+    for raw_line in sys.stdin:
+        line = raw_line.strip().lstrip("\ufeff")
+        if not line:
+            continue
+        try:
+            payload = json.loads(line)
+        except json.JSONDecodeError as e:
+            err_resp = {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": f"Parse error: {e}"},
+            }
+            sys.stdout.write(json.dumps(err_resp) + "\n")
+            sys.stdout.flush()
+            continue
+
+        if local_server is not None:
+            response = local_server.handle_payload(payload)
+        else:
+            try:
+                resp = requests.post(f"{API_BASE}/mcp", json=payload, timeout=35)
+                if resp.status_code == 204 or not resp.text.strip():
+                    response = None
+                else:
+                    response = resp.json()
+            except Exception as e:
+                req_id = payload.get("id") if isinstance(payload, dict) else None
+                response = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {
+                        "code": -32000,
+                        "message": f"Failed to reach SafeRun backend at {API_BASE}/mcp: {e}",
+                    },
+                }
+
+        if response is not None:
+            sys.stdout.write(json.dumps(response) + "\n")
+            sys.stdout.flush()
 
 
 if __name__ == "__main__":

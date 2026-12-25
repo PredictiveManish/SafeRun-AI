@@ -13,6 +13,8 @@ services:
         value: sqlite:///./data/saferun.db
       - key: SANDBOX_IMAGE
         value: ghcr.io/predictivemanish/saferun-ai-sandbox:latest
+      - key: SANDBOX_MODE
+        value: auto
       - key: PYTHONUNBUFFERED
         value: "1"
     disk:

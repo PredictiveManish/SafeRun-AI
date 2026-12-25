@@ -18,8 +18,9 @@ class Settings(BaseSettings):
     backend_host: str = Field("0.0.0.0", env="BACKEND_HOST")
     backend_port: int = Field(8000, env="BACKEND_PORT")
 
-    # Docker sandbox
+    # Docker / sandbox
     sandbox_image: str = Field("saferun-sandbox:latest", env="SANDBOX_IMAGE")
+    sandbox_mode: str = Field("auto", env="SANDBOX_MODE")
 
     # Database
     database_url: str = Field("sqlite:///./saferun.db", env="DATABASE_URL")

@@ -4,10 +4,6 @@ pydantic
 pydantic-settings
 sqlalchemy
 python-dotenv
-docker
 pyyaml
-psutil
 requests
-pytest
-httpx
 click

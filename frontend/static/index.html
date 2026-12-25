@@ -3,540 +3,604 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SafeRun AI - Secure Sandbox</title>
+  <title>SafeRun AI — Python Security Scanner, Sandbox & MCP Server</title>
   <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #283548;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --primary: #3b82f6;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+    }
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background: #0f172a;
-      color: #e2e8f0;
+      background: var(--bg);
+      color: var(--text);
       display: flex;
       min-height: 100vh;
     }
     .sidebar {
-      width: 260px;
-      background: #1e293b;
-      padding: 2rem 1.5rem;
-      border-right: 1px solid #334155;
+      width: 280px;
+      background: var(--surface);
+      padding: 1.5rem;
+      border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 2rem;
+      gap: 1.5rem;
+      flex-shrink: 0;
     }
-    .logo { font-size: 1.8rem; font-weight: 700; }
-    .logo span { color: #38bdf8; }
+    .logo { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; }
+    .logo span { color: var(--accent); }
+    .subtitle { font-size: 0.78rem; color: var(--muted); margin-top: 0.25rem; }
     .sidebar-section h3 {
-      font-size: 0.8rem;
+      font-size: 0.72rem;
       text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: #94a3b8;
-      margin-bottom: 0.5rem;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.6rem;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.35rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.28);
     }
     .policy-item {
       display: flex;
       align-items: center;
       gap: 0.5rem;
-      font-size: 0.9rem;
-      margin-bottom: 0.3rem;
+      font-size: 0.84rem;
+      color: #cbd5e1;
+      margin-bottom: 0.35rem;
     }
-    .dot { width: 8px; height: 8px; border-radius: 50%; }
-    .dot.green { background: #22c55e; }
-    .dot.red { background: #ef4444; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .dot.green { background: var(--green); }
+    .dot.red { background: var(--red); }
+    .dot.blue { background: var(--accent); }
+
     .main {
       flex: 1;
-      padding: 2rem;
+      padding: 1.75rem 2rem;
       overflow-y: auto;
+      max-width: 1200px;
     }
     .header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 2rem;
+      margin-bottom: 1.25rem;
       flex-wrap: wrap;
       gap: 1rem;
     }
-    .header h1 { font-size: 2rem; font-weight: 600; }
-    .button-group { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-    button {
-      padding: 0.6rem 1.2rem;
+    .header h1 { font-size: 1.5rem; font-weight: 700; }
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 1.25rem;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 0.65rem 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .presets {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.9rem;
+      align-items: center;
+    }
+    .presets-label { font-size: 0.78rem; color: var(--muted); margin-right: 0.25rem; }
+    .preset-chip {
+      background: var(--surface-2);
+      color: #cbd5e1;
+      border: 1px solid var(--border);
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .preset-chip:hover { border-color: var(--accent); color: white; }
+
+    .button-group { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+    button.action {
+      padding: 0.6rem 1.1rem;
       border: none;
       border-radius: 8px;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.2s;
-      font-size: 0.9rem;
-      display: flex;
+      transition: all 0.15s;
+      font-size: 0.88rem;
+      display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.45rem;
     }
-    button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    .btn-primary { background: #3b82f6; color: white; }
+    button.action:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: white; }
     .btn-primary:hover:not(:disabled) { background: #2563eb; }
-    .btn-secondary { background: #334155; color: #e2e8f0; }
-    .btn-secondary:hover:not(:disabled) { background: #475569; }
-    .btn-danger { background: #ef4444; color: white; }
-    
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover:not(:disabled) { background: #293548; }
+    .btn-danger { background: var(--red); color: white; }
+
     textarea {
       width: 100%;
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 12px;
-      color: #e2e8f0;
-      padding: 1.5rem;
-      font-family: 'JetBrains Mono', 'Courier New', monospace;
-      font-size: 0.95rem;
-      line-height: 1.6;
+      min-height: 230px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      padding: 1rem 1.2rem;
+      font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+      font-size: 0.9rem;
+      line-height: 1.55;
       resize: vertical;
-      margin-bottom: 1.5rem;
+      margin-bottom: 1rem;
     }
-    textarea::placeholder {
-      color: #64748b;
-      line-height: 1.6;
+    textarea:focus { outline: none; border-color: var(--primary); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
     }
-    textarea:focus {
-      outline: none;
-      border-color: #3b82f6;
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.9rem;
+      flex-wrap: wrap;
+      gap: 0.5rem;
     }
-    
-    .result-card {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 12px;
-      padding: 1.5rem;
-      margin-bottom: 1.5rem;
-      animation: slideIn 0.3s ease;
-    }
-    @keyframes slideIn {
-      from { opacity: 0; transform: translateY(-10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    
     .badge {
       display: inline-block;
-      padding: 0.2rem 0.8rem;
-      border-radius: 20px;
-      font-size: 0.85rem;
-      font-weight: 600;
+      padding: 0.22rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
     }
-    .badge-low { background: #22c55e20; color: #22c55e; border: 1px solid #22c55e40; }
-    .badge-medium { background: #f59e0b20; color: #f59e0b; border: 1px solid #f59e0b40; }
-    .badge-high { background: #ef444420; color: #ef4444; border: 1px solid #ef444440; }
-    .badge-blocked { background: #a855f720; color: #a855f7; border: 1px solid #a855f740; }
-    
-    pre {
-      background: #0f172a;
-      padding: 1rem;
+    .badge-LOW, .badge-success { background: rgba(34,197,94,0.16); color: #4ade80; }
+    .badge-MEDIUM, .badge-timeout { background: rgba(245,158,11,0.16); color: #fbbf24; }
+    .badge-HIGH, .badge-BLOCKED, .badge-CRITICAL, .badge-error { background: rgba(239,68,68,0.16); color: #f87171; }
+
+    .finding-row {
+      display: grid;
+      grid-template-columns: 70px 90px 150px 1fr;
+      gap: 0.75rem;
+      padding: 0.65rem 0.75rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.84rem;
+      align-items: center;
+    }
+    .finding-row:first-child { border-top: none; }
+    .code-box {
+      background: #090d16;
+      border: 1px solid var(--border);
       border-radius: 8px;
-      overflow-x: auto;
-      margin: 0.5rem 0;
-      font-family: 'JetBrains Mono', 'Courier New', monospace;
-      font-size: 0.9rem;
-      line-height: 1.5;
+      padding: 0.9rem 1rem;
+      font-family: 'JetBrains Mono', Consolas, monospace;
+      font-size: 0.83rem;
       white-space: pre-wrap;
       word-break: break-word;
+      color: #cbd5e1;
+      max-height: 280px;
+      overflow-y: auto;
     }
-    
     .history-item {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 1rem;
-      margin-bottom: 0.5rem;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .history-item:hover { 
-      background: #2d3a4f;
-      transform: translateX(4px);
-    }
-    
-    .flex-row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-    
-    .spinner {
-      display: inline-block;
-      width: 20px;
-      height: 20px;
-      border: 2px solid #ffffff50;
-      border-top-color: white;
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    
-    .loading {
       display: flex;
+      justify-content: space-between;
       align-items: center;
-      gap: 0.5rem;
-      color: #94a3b8;
+      padding: 0.75rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.85rem;
+      gap: 1rem;
     }
-    
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      display: inline-block;
-      margin-right: 0.5rem;
-    }
-    .status-connected { background: #22c55e; }
-    .status-disconnected { background: #ef4444; }
-    
-    .override-label {
-      display: flex;
+    .history-item:last-child { border-bottom: none; }
+    .muted { color: var(--muted); font-size: 0.83rem; }
+    .override-toggle {
+      display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
-      cursor: pointer;
-      user-select: none;
-    }
-    .override-label input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
+      gap: 0.4rem;
+      font-size: 0.84rem;
+      color: var(--yellow);
       cursor: pointer;
     }
-    
-    details {
-      margin: 0.5rem 0;
-    }
-    details summary {
-      cursor: pointer;
-      color: #94a3b8;
-      font-weight: 500;
-      padding: 0.3rem 0;
-    }
-    details summary:hover {
-      color: #e2e8f0;
-    }
-    
-    ul {
-      list-style: none;
-      padding-left: 0;
-    }
-    ul li {
-      padding: 0.3rem 0;
-      color: #94a3b8;
-    }
-    ul li::before {
-      content: "*";
-      color: #3b82f6;
-      font-weight: bold;
-      margin-right: 0.5rem;
-    }
-    
-    @media (max-width: 768px) {
+    @media (max-width: 860px) {
       body { flex-direction: column; }
-      .sidebar { width: 100%; padding: 1rem; }
-      .header { flex-direction: column; align-items: flex-start; }
-      .header h1 { font-size: 1.5rem; }
+      .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+      .finding-row { grid-template-columns: 1fr; gap: 0.25rem; }
     }
   </style>
 </head>
 <body>
   <aside class="sidebar">
-    <div class="logo"><span>SafeRun</span> AI</div>
-    
-    <div class="sidebar-section">
-      <h3>Backend Status</h3>
-      <div id="backendStatus">
-        <span class="status-dot status-disconnected"></span>
-        <span>Checking...</span>
-      </div>
+    <div>
+      <div class="logo">SafeRun <span>AI</span></div>
+      <div class="subtitle">Static AST Auditor, Sandbox & MCP</div>
     </div>
-    
+
     <div class="sidebar-section">
-      <h3>Active Policy</h3>
-      <div class="policy-item"><span class="dot green"></span> Network: Off</div>
-      <div class="policy-item"><span class="dot green"></span> Write FS: Off</div>
-      <div class="policy-item"><span class="dot green"></span> Non-root user</div>
-      <div class="policy-item"><span class="dot green"></span> CPU/Mem limits</div>
-    </div>
-    
-    <div class="sidebar-section">
-      <h3>Safety Layers</h3>
-      <div style="font-size:0.85rem; color:#94a3b8;">
-        AST Scanner &bull; Docker Sandbox &bull; Policy Engine
+      <h3>Active Sandbox</h3>
+      <div id="backend-pill" class="pill">
+        <span class="dot blue"></span>
+        <span id="backend-name">Detecting...</span>
       </div>
+      <div id="isolation-layers" style="margin-top: 0.75rem;"></div>
     </div>
-    
+
     <div class="sidebar-section">
-      <h3>Links</h3>
-      <div style="font-size:0.85rem;">
-        <a href="https://github.com/predictivemanish/saferun-ai" 
-           style="color:#3b82f6; text-decoration:none;" 
-           target="_blank">GitHub Repository</a>
-      </div>
+      <h3>Policy Limits</h3>
+      <div class="policy-item"><span class="dot green"></span> <span id="lim-time">Timeout: 10s</span></div>
+      <div class="policy-item"><span class="dot green"></span> <span id="lim-mem">Memory: 256 MB</span></div>
+      <div class="policy-item"><span class="dot red"></span> <span id="lim-net">Network: Disabled</span></div>
+      <div class="policy-item"><span class="dot red"></span> <span id="lim-fs">FS Write: Disabled</span></div>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>MCP Endpoint</h3>
+      <div class="muted" style="word-break: break-all;" id="sidebar-mcp-url">/mcp</div>
     </div>
   </aside>
 
   <main class="main">
     <div class="header">
-      <h1>Run AI‑generated code safely</h1>
+      <h1>AI Code Security & Sandbox Workbench</h1>
       <div class="button-group">
-        <button class="btn-secondary" onclick="clearAll()"> Clear</button>
-         <button class="btn-primary" onclick="scanCode()" id="scanBtn">
-           Scan Only
-         </button>
-         <button class="btn-primary" onclick="executeCode()" id="executeBtn">
-           Execute in Sandbox
-         </button>
+        <button class="action btn-secondary" onclick="exportReport()" id="export-btn" disabled>Export JSON</button>
       </div>
     </div>
 
-    <textarea id="codeArea" rows="12" placeholder="Paste your Python code here..."># Example safe code
-def fibonacci(n):
-    a, b = 0, 1
-    for _ in range(n):
-        a, b = b, a + b
-    return a
-
-print(f"fib(10) = {fibonacci(10)}")</textarea>
-
-    <div style="margin-bottom:1rem;">
-      <label class="override-label">
-        <input type="checkbox" id="overrideCheck">
-        <span>[WARNING] Override safety blocks (use with caution)</span>
-      </label>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('workbench', this)">Sandbox Workbench</button>
+      <button class="tab-btn" onclick="switchTab('mcp', this)">MCP Server (AI Agents)</button>
+      <button class="tab-btn" onclick="switchTab('history', this)">Audit History</button>
     </div>
 
-    <div id="resultArea"></div>
+    <!-- WORKBENCH TAB -->
+    <section id="tab-workbench" class="tab-panel active">
+      <div class="presets">
+        <span class="presets-label">Presets:</span>
+        <button class="preset-chip" onclick="loadPreset('safe')">Safe Analytics</button>
+        <button class="preset-chip" onclick="loadPreset('jailbreak')">Python Jailbreak</button>
+        <button class="preset-chip" onclick="loadPreset('rce')">Subprocess RCE</button>
+        <button class="preset-chip" onclick="loadPreset('dos')">Infinite Loop DoS</button>
+        <button class="preset-chip" onclick="loadPreset('bypass')">Runtime Guard Bypass</button>
+      </div>
 
-    <h2 style="margin-top:2rem; margin-bottom:1rem;">Execution History</h2>
-    <button class="btn-secondary" onclick="loadHistory()" style="margin-bottom:1rem;">
-      🔄 Refresh History
-    </button>
-    <div id="historyArea">Loading history...</div>
+      <textarea id="code-input" spellcheck="false" placeholder="Paste AI-generated Python code here to scan or run safely..."></textarea>
+
+      <div class="button-group" style="margin-bottom: 1.25rem;">
+        <button class="action btn-secondary" onclick="scanCode()" id="scan-btn">Scan Code (AST)</button>
+        <button class="action btn-primary" onclick="executeCode()" id="run-btn">Run in Sandbox</button>
+        <label class="override-toggle">
+          <input type="checkbox" id="override-checkbox">
+          Override static block (tests runtime guard)
+        </label>
+      </div>
+
+      <div id="result-area"></div>
+    </section>
+
+    <!-- MCP TAB -->
+    <section id="tab-mcp" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <strong>Remote Streamable HTTP MCP Endpoint</strong>
+            <div class="muted">Connect Claude Desktop, Cursor, Windsurf, or Antigravity directly to your live SafeRun instance.</div>
+          </div>
+          <button class="action btn-primary" onclick="testMcpLive()">Test MCP Live</button>
+        </div>
+        <div class="code-box" id="mcp-http-config">Loading...</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <strong>Local CLI Stdio MCP (<code>pip install saferun-ai</code>)</strong>
+            <div class="muted">Run SafeRun as a local stdio MCP server that proxies to this backend or runs locally with <code>--local</code>.</div>
+          </div>
+        </div>
+        <div class="code-box" id="mcp-stdio-config">Loading...</div>
+      </div>
+
+      <div id="mcp-test-output"></div>
+    </section>
+
+    <!-- HISTORY TAB -->
+    <section id="tab-history" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <strong>Recent Sandbox Executions</strong>
+          <button class="action btn-secondary" onclick="loadHistory()">Refresh</button>
+        </div>
+        <div id="history-list" class="muted">Loading...</div>
+      </div>
+    </section>
   </main>
 
   <script>
-    // Auto-detect API base URL
-    const API_BASE = window.location.hostname === 'localhost' || 
-                     window.location.hostname === '127.0.0.1'
-      ? 'http://localhost:8000'
-      : window.location.origin;
+    const PRESETS = {
+      safe: `import math, statistics, json\n\ndata = [12, 18, 25, 31, 42, 55]\nreport = {\n    "mean": round(statistics.mean(data), 2),\n    "stdev": round(statistics.stdev(data), 2),\n    "sqrt_sum": round(math.sqrt(sum(data)), 2),\n}\nprint(json.dumps(report, indent=2))`,
+      jailbreak: `# Classic Python sandbox escape attempt\nprint((()).__class__.__bases__[0].__subclasses__())`,
+      rce: `import subprocess\nresult = subprocess.run(["whoami"], capture_output=True, text=True)\nprint(result.stdout)`,
+      dos: `# Unbounded loop - caught by AST scanner & killed by sandbox timeout\nwhile True:\n    x = 1 + 1`,
+      bypass: `# Dynamic obfuscated eval - enable Override to watch the runtime guard block it\nfn = __builtins__["ev" + "al"]\nprint(fn("2 + 2"))`
+    };
 
-    // Check backend on load
-    checkBackend();
+    let lastReport = null;
 
-    async function checkBackend() {
-      const statusDiv = document.getElementById('backendStatus');
+    function loadPreset(name) {
+      document.getElementById('code-input').value = PRESETS[name] || '';
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+      if (name === 'history') loadHistory();
+    }
+
+    async function initApp() {
+      loadPreset('safe');
+      const origin = window.location.origin;
+      document.getElementById('sidebar-mcp-url').textContent = origin + '/mcp';
+
       try {
-        const resp = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(2000) });
-        if (resp.ok) {
-          statusDiv.innerHTML = '<span class="status-dot status-connected"></span><span>Connected</span>';
-        } else {
-          throw new Error('Unhealthy');
-        }
-      } catch(e) {
-        statusDiv.innerHTML = '<span class="status-dot status-disconnected"></span><span>Disconnected</span>';
+        const [healthRes, policyRes, mcpRes] = await Promise.all([
+          fetch('/health'),
+          fetch('/policy'),
+          fetch('/mcp')
+        ]);
+        const health = await healthRes.json();
+        const policyData = await policyRes.json();
+        const mcpData = await mcpRes.json();
+
+        document.getElementById('backend-name').textContent =
+          health.sandbox_backend === 'docker' ? 'Docker Container' : 'Isolated Process + Guard';
+        const layersEl = document.getElementById('isolation-layers');
+        layersEl.innerHTML = (health.isolation_layers || [])
+          .map(l => `<div class="policy-item"><span class="dot blue"></span><span>${escapeHtml(l)}</span></div>`)
+          .join('');
+
+        const pol = policyData.policy || {};
+        document.getElementById('lim-time').textContent = `Timeout: ${pol.max_execution_time_seconds ?? 10}s`;
+        document.getElementById('lim-mem').textContent = `Memory: ${pol.max_memory_mb ?? 256} MB`;
+        document.getElementById('lim-net').textContent = `Network: ${pol.network_enabled ? 'Enabled' : 'Disabled'}`;
+        document.getElementById('lim-fs').textContent = `FS Write: ${pol.filesystem_write_enabled ? 'Enabled' : 'Disabled'}`;
+
+        document.getElementById('mcp-http-config').textContent =
+          JSON.stringify(mcpData.client_configs.remote_http, null, 2);
+        document.getElementById('mcp-stdio-config').textContent =
+          JSON.stringify(mcpData.client_configs.local_stdio, null, 2);
+      } catch (e) {
+        document.getElementById('backend-name').textContent = 'Offline / Error';
       }
-    }
-
-    function showSpinner() {
-      return '<div class="loading"><div class="spinner"></div> Processing...</div>';
-    }
-
-    function getRiskBadge(level) {
-      const map = {
-        LOW: 'badge-low', 
-        MEDIUM: 'badge-medium', 
-        HIGH: 'badge-high', 
-        BLOCKED: 'badge-blocked'
-      };
-      return `<span class="badge ${map[level] || ''}">${level}</span>`;
     }
 
     async function scanCode() {
-      const code = document.getElementById('codeArea').value.trim();
-      if (!code) {
-        alert('Please enter some code to scan.');
-        return;
-      }
-
-      const resultArea = document.getElementById('resultArea');
-      const scanBtn = document.getElementById('scanBtn');
-      
-      resultArea.innerHTML = showSpinner();
-      scanBtn.disabled = true;
-      
+      const code = document.getElementById('code-input').value;
+      setBusy(true);
       try {
-        const resp = await fetch(`${API_BASE}/scan`, {
+        const res = await fetch('/scan', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({code})
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
         });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.detail || 'Scan failed');
+        const data = await res.json();
+        lastReport = { type: 'scan', ...data };
+        document.getElementById('export-btn').disabled = false;
         renderScanResult(data);
-      } catch(e) {
-        resultArea.innerHTML = `<div class="result-card" style="color:#ef4444;">❌ Error: ${escapeHtml(e.message)}</div>`;
+      } catch (e) {
+        renderError('Scan failed: ' + e.message);
       } finally {
-        scanBtn.disabled = false;
+        setBusy(false);
+      }
+    }
+
+    async function executeCode() {
+      const code = document.getElementById('code-input').value;
+      const override = document.getElementById('override-checkbox').checked;
+      setBusy(true);
+      try {
+        const res = await fetch('/execute', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code, override })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          renderError(data.detail || 'Execution blocked by security policy.');
+          return;
+        }
+        lastReport = { type: 'execute', ...data };
+        document.getElementById('export-btn').disabled = false;
+        renderExecuteResult(data);
+      } catch (e) {
+        renderError('Execution failed: ' + e.message);
+      } finally {
+        setBusy(false);
       }
     }
 
     function renderScanResult(data) {
-       const blocked = data.blocked ? 'Blocked' : 'Allowed';
-      const html = `
-        <div class="result-card">
-          <div class="flex-row" style="justify-content:space-between; margin-bottom:1rem;">
-            <h3>Static Scan Result</h3>
-            <div>${getRiskBadge(data.risk_level)}</div>
+      const findings = data.findings || [];
+      const findingsHtml = findings.length
+        ? findings.map(f => `
+            <div class="finding-row">
+              <span>Line ${f.line}</span>
+              <span class="badge badge-${f.severity}">${escapeHtml(f.severity)}</span>
+              <span>${escapeHtml(f.category)}</span>
+              <div>
+                <div>${escapeHtml(f.message)}</div>
+                ${f.snippet ? `<div class="muted" style="font-family:monospace;">${escapeHtml(f.snippet)}</div>` : ''}
+              </div>
+            </div>
+          `).join('')
+        : '<div class="muted">No security issues detected.</div>';
+
+      document.getElementById('result-area').innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <strong>Static AST Scan Result</strong>
+              <span class="badge badge-${data.risk_level}" style="margin-left:0.5rem;">${escapeHtml(data.risk_level)}</span>
+              ${data.blocked ? '<span class="badge badge-BLOCKED" style="margin-left:0.35rem;">BLOCKED</span>' : ''}
+            </div>
           </div>
-          <p style="margin-bottom:0.5rem;"><strong>Policy status:</strong> ${blocked}</p>
-          <p style="margin-bottom:1rem;"><strong>Explanation:</strong> ${escapeHtml(data.explanation)}</p>
-          ${data.warnings.length ? `
-            <details>
-              <summary>⚠️ Warnings (${data.warnings.length})</summary>
-              <ul>${data.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>
-            </details>
-          ` : ''}
-          ${data.policy_violations.length ? `
-            <details>
-              <summary>🚫 Policy Violations (${data.policy_violations.length})</summary>
-              <ul>${data.policy_violations.map(v => `<li>${escapeHtml(v)}</li>`).join('')}</ul>
-            </details>
-          ` : ''}
-          <details>
-            <summary>🔍 Detected Patterns</summary>
-            <pre>${escapeHtml(data.detected_patterns.join(', ') || 'None')}</pre>
-          </details>
-        </div>`;
-      document.getElementById('resultArea').innerHTML = html;
+          <p style="margin-bottom:1rem; font-size:0.9rem;">${escapeHtml(data.explanation || '')}</p>
+          <div>${findingsHtml}</div>
+        </div>
+      `;
     }
 
-    async function executeCode() {
-      const code = document.getElementById('codeArea').value.trim();
-      if (!code) {
-        alert('Please enter some code to execute.');
-        return;
-      }
+    function renderExecuteResult(data) {
+      document.getElementById('result-area').innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <strong>Sandbox Execution</strong>
+              <span class="badge badge-${data.status}" style="margin-left:0.5rem;">${escapeHtml(data.status)}</span>
+              <span class="badge badge-${data.risk_level}" style="margin-left:0.35rem;">Risk: ${escapeHtml(data.risk_level)}</span>
+            </div>
+            <span class="muted">${data.execution_time.toFixed(3)}s · backend: ${escapeHtml(data.backend || 'isolated_process')} · exit: ${data.exit_code}</span>
+          </div>
+          ${data.stdout ? `<div class="muted" style="margin-bottom:0.35rem;">stdout</div><div class="code-box" style="margin-bottom:0.9rem;">${escapeHtml(data.stdout)}</div>` : ''}
+          ${data.stderr ? `<div class="muted" style="margin-bottom:0.35rem; color:#f87171;">stderr</div><div class="code-box" style="margin-bottom:0.9rem; border-color:#7f1d1d;">${escapeHtml(data.stderr)}</div>` : ''}
+          <p style="font-size:0.88rem; color:#cbd5e1;">${escapeHtml(data.explanation || '')}</p>
+        </div>
+      `;
+    }
 
-      const override = document.getElementById('overrideCheck').checked;
-      const resultArea = document.getElementById('resultArea');
-      const executeBtn = document.getElementById('executeBtn');
-      
-      if (override && !confirm('⚠️ You are overriding safety blocks. This may be dangerous. Continue?')) {
-        return;
-      }
-      
-      resultArea.innerHTML = showSpinner();
-      executeBtn.disabled = true;
-      
+    function renderError(msg) {
+      document.getElementById('result-area').innerHTML = `
+        <div class="card" style="border-color:#7f1d1d;">
+          <strong style="color:#f87171;">Blocked / Error</strong>
+          <p style="margin-top:0.5rem; font-size:0.9rem;">${escapeHtml(msg)}</p>
+        </div>
+      `;
+    }
+
+    async function testMcpLive() {
+      const out = document.getElementById('mcp-test-output');
+      out.innerHTML = '<div class="card muted">Calling POST /mcp (tools/list + scan_python_code)...</div>';
       try {
-        const resp = await fetch(`${API_BASE}/execute`, {
+        const listRes = await fetch('/mcp', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({code, override})
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
         });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.detail || 'Execution failed');
-        renderExecResult(data);
-        loadHistory(); // Refresh history after execution
-      } catch(e) {
-        resultArea.innerHTML = `<div class="result-card" style="color:#ef4444;">❌ Error: ${escapeHtml(e.message)}</div>`;
-      } finally {
-        executeBtn.disabled = false;
-      }
-    }
+        const listJson = await listRes.json();
 
-     function renderExecResult(data) {
-       const statusColor = data.status === 'success' ? '#22c55e' : '#ef4444';
-       const statusEmoji = data.status === 'success' ? '[SUCCESS]' : '[ERROR]';
-       const html = `
-         <div class="result-card">
-           <div class="flex-row" style="justify-content:space-between; margin-bottom:1rem;">
-             <h3>Execution Result</h3>
-             <div>${getRiskBadge(data.risk_level)}</div>
-           </div>
-           <p style="color:${statusColor}; font-weight:600; margin-bottom:0.5rem;">
-             ${statusEmoji} Status: ${data.status.toUpperCase()} (exit code: ${data.exit_code})
-           </p>
-          <p style="margin-bottom:0.5rem;">⏱️ Execution time: ${data.execution_time.toFixed(3)}s</p>
-          <p style="margin-bottom:1rem;"><strong>💡 Explanation:</strong> ${escapeHtml(data.explanation)}</p>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-bottom:1rem;">
-            <div>
-              <h4 style="margin-bottom:0.5rem;">📤 stdout</h4>
-              <pre>${escapeHtml(data.stdout) || '(empty)'}</pre>
-            </div>
-            <div>
-              <h4 style="margin-bottom:0.5rem;">⚠️ stderr</h4>
-              <pre style="color:#fbbf24;">${escapeHtml(data.stderr) || '(empty)'}</pre>
-            </div>
+        const callRes = await fetch('/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 2,
+            method: 'tools/call',
+            params: {
+              name: 'scan_python_code',
+              arguments: { code: PRESETS.jailbreak }
+            }
+          })
+        });
+        const callJson = await callRes.json();
+
+        out.innerHTML = `
+          <div class="card">
+            <div class="card-header"><strong>Live MCP JSON-RPC 2.0 Response</strong><span class="badge badge-success">200 OK</span></div>
+            <div class="muted" style="margin-bottom:0.35rem;">tools/list</div>
+            <div class="code-box" style="margin-bottom:0.9rem;">${escapeHtml(JSON.stringify(listJson, null, 2))}</div>
+            <div class="muted" style="margin-bottom:0.35rem;">tools/call (scan_python_code)</div>
+            <div class="code-box">${escapeHtml(JSON.stringify(callJson, null, 2))}</div>
           </div>
-          ${data.warnings.length ? `
-            <details>
-              <summary>Warnings (${data.warnings.length})</summary>
-              <ul>${data.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>
-            </details>
-          ` : ''}
-        </div>`;
-      document.getElementById('resultArea').innerHTML = html;
-    }
-
-    function escapeHtml(text) {
-      if (!text) return '';
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
+        `;
+      } catch (e) {
+        out.innerHTML = `<div class="card" style="color:#f87171;">MCP test failed: ${escapeHtml(e.message)}</div>`;
+      }
     }
 
     async function loadHistory() {
-      const area = document.getElementById('historyArea');
-      area.innerHTML = '<div class="loading"><div class="spinner"></div> Loading history...</div>';
-      
+      const el = document.getElementById('history-list');
       try {
-        const resp = await fetch(`${API_BASE}/history`);
-        const data = await resp.json();
-        if (data.length === 0) {
-          area.innerHTML = '<p style="color:#94a3b8;">No executions yet. Try running some code!</p>';
+        const res = await fetch('/history?limit=15');
+        const rows = await res.json();
+        if (!rows.length) {
+          el.innerHTML = '<div class="muted">No executions recorded yet.</div>';
           return;
         }
-        area.innerHTML = data.slice(0, 20).map(rec => `
-          <div class="history-item" onclick="showHistoryDetail(${rec.id}, '${escapeHtml(rec.stdout).substring(0, 100)}')">
-            <div class="flex-row">
-              <span style="color:#94a3b8;">#${rec.id}</span>
-              <span>${getRiskBadge(rec.risk_level)}</span>
-              <span style="color:${rec.status === 'success' ? '#22c55e' : '#ef4444'};">
-                ${rec.status}
-              </span>
-              <span style="margin-left:auto; color:#64748b; font-size:0.85rem;">
-                ${new Date(rec.created_at).toLocaleString()}
-              </span>
+        el.innerHTML = rows.map(r => `
+          <div class="history-item">
+            <div>
+              <span class="badge badge-${r.risk_level}">${escapeHtml(r.risk_level)}</span>
+              <span class="badge badge-${r.status}" style="margin-left:0.3rem;">${escapeHtml(r.status)}</span>
+              <span class="muted" style="margin-left:0.5rem;">#${r.id} · ${r.code_hash.slice(0, 10)}</span>
             </div>
+            <div class="muted">${Number(r.execution_time).toFixed(3)}s · ${escapeHtml((r.created_at || '').slice(0, 19))}</div>
           </div>
         `).join('');
-      } catch(e) {
-        area.innerHTML = `<p style="color:#ef4444;">❌ Could not load history: ${escapeHtml(e.message)}</p>`;
+      } catch (e) {
+        el.innerHTML = '<div class="muted">Failed to load history.</div>';
       }
     }
 
-    function showHistoryDetail(id, stdout) {
-      alert(`Execution #${id}\n\nStdout (first 100 chars):\n${stdout || '(empty)'}`);
+    function exportReport() {
+      if (!lastReport) return;
+      const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `saferun-report-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
     }
 
-    function clearAll() {
-      document.getElementById('codeArea').value = '';
-      document.getElementById('resultArea').innerHTML = '';
-      document.getElementById('overrideCheck').checked = false;
-      document.getElementById('codeArea').focus();
+    function setBusy(busy) {
+      document.getElementById('scan-btn').disabled = busy;
+      document.getElementById('run-btn').disabled = busy;
     }
 
-    // Keyboard shortcuts
-    document.addEventListener('keydown', function(e) {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        executeCode();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-        e.preventDefault();
-        scanCode();
-      }
-    });
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
 
-    // Initial load
-    loadHistory();
-    
-    // Periodic backend check
-    setInterval(checkBackend, 30000);
+    initApp();
   </script>
 </body>
 </html>

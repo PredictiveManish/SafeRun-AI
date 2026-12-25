@@ -1,62 +1,75 @@
 """
 FastAPI application for SafeRun AI.
-Provides endpoints for code scanning, execution, and history.
+Provides endpoints for code scanning, execution, history, policy inspection,
+and a Streamable HTTP Model Context Protocol (MCP) server at /mcp.
 Serves static frontend at root.
 """
 
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, status
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
+from fastapi import FastAPI, HTTPException, Request, Response, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.audit import AuditStore
 from backend.config import settings
 from backend.database import init_db
-from backend.schemas import (
-    ScanRequest,
-    ScanResponse,
-    ExecuteRequest,
-    ExecuteResponse,
-    HistoryEntry,
-    HealthResponse,
-)
-from backend.scanner import CodeScanner
+from backend.explanations import ExplanationGenerator
+from backend.mcp_server import MCP_TOOLS, SERVER_INFO, SafeRunMCPServer
 from backend.policy_engine import PolicyEngine
 from backend.sandbox import SandboxExecutor
-from backend.audit import AuditStore
-from backend.explanations import ExplanationGenerator
+from backend.scanner import CodeScanner
+from backend.schemas import (
+    ExecuteRequest,
+    ExecuteResponse,
+    HealthResponse,
+    HistoryEntry,
+    ScanRequest,
+    ScanResponse,
+)
 
-# Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Global components
 scanner = CodeScanner()
 policy_engine = PolicyEngine(policy_path=settings.policy_file)
-sandbox = SandboxExecutor(image_name=settings.sandbox_image)
+sandbox = SandboxExecutor(
+    image_name=settings.sandbox_image,
+    mode=settings.sandbox_mode,
+)
 audit_store = AuditStore(db_url=settings.database_url)
 explanation_gen = ExplanationGenerator(api_key=settings.sarvam_api_key)
+mcp_server = SafeRunMCPServer(
+    scanner=scanner,
+    policy_engine=policy_engine,
+    sandbox=sandbox,
+    audit_store=audit_store,
+    explanation_gen=explanation_gen,
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup and shutdown events."""
     logger.info("Starting SafeRun AI Backend...")
-    init_db()
-    logger.info("Database initialized.")
+    init_db(settings.database_url)
+    info = sandbox.get_backend_info()
+    logger.info(f"Database initialized. Active sandbox backend: {info['active_backend']}")
     yield
     logger.info("Shutting down...")
 
 
 app = FastAPI(
     title="SafeRun AI Backend",
-    description="Secure sandbox execution for AI-generated code",
-    version="1.0.0",
+    description="Secure sandbox execution and MCP security server for AI-generated Python code",
+    version="2.1.0",
     lifespan=lifespan,
 )
 
-# CORS for frontend access
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -68,15 +81,30 @@ app.add_middleware(
 
 @app.get("/health", response_model=HealthResponse)
 async def health():
-    """Health check endpoint."""
-    return HealthResponse(status="ok", service="SafeRun AI Backend")
+    """Health check endpoint with active sandbox backend info."""
+    info = sandbox.get_backend_info()
+    return HealthResponse(
+        status="ok",
+        service="SafeRun AI Backend",
+        sandbox_backend=str(info["active_backend"]),
+        isolation_layers=list(info["isolation_layers"]),
+    )
+
+
+@app.get("/policy")
+async def get_policy():
+    """Return active security policy and sandbox capabilities."""
+    return {
+        "policy": policy_engine.policy,
+        "sandbox": sandbox.get_backend_info(),
+    }
 
 
 @app.post("/scan", response_model=ScanResponse)
 async def scan_code(request: ScanRequest):
     """
     Perform static security scan on provided code without execution.
-    Returns risk level, warnings, and detected patterns.
+    Returns risk level, warnings, line-level findings, and explanation.
     """
     try:
         scan_result = scanner.scan(request.code)
@@ -94,6 +122,7 @@ async def scan_code(request: ScanRequest):
             detected_patterns=scan_result.detected_patterns,
             policy_violations=policy_violations,
             explanation=explanation,
+            findings=[f.to_dict() for f in scan_result.findings],
         )
     except Exception as e:
         logger.exception("Scan failed")
@@ -127,6 +156,7 @@ async def execute_code(request: ExecuteRequest):
             cpu_cores=policy_engine.get_max_cpu_cores(),
             network_enabled=policy_engine.get_network_enabled(),
             filesystem_write_enabled=policy_engine.get_filesystem_write_enabled(),
+            blocked_imports=policy_engine.policy.get("blocked_imports"),
         )
     except Exception as e:
         logger.exception("Sandbox execution failed")
@@ -135,7 +165,7 @@ async def execute_code(request: ExecuteRequest):
             detail=f"Sandbox error: {str(e)}",
         )
 
-    audit_record = audit_store.create_record(
+    audit_store.create_record(
         code=request.code,
         scan_risk_level=scan_result.risk_level,
         blocked=blocked,
@@ -165,6 +195,7 @@ async def execute_code(request: ExecuteRequest):
         exit_code=exec_result.exit_code,
         container_status=exec_result.container_status,
         explanation=explanation,
+        backend=exec_result.backend,
     )
 
 
@@ -173,6 +204,57 @@ async def get_history(limit: int = 20):
     """Return last N execution records."""
     records = audit_store.get_recent(limit=limit)
     return records
+
+
+@app.get("/mcp")
+async def mcp_discovery(request: Request):
+    """Discovery endpoint describing the hosted MCP server and client setup."""
+    base_url = str(request.base_url).rstrip("/")
+    return {
+        "server": SERVER_INFO,
+        "transport": "streamable-http",
+        "endpoint": f"{base_url}/mcp",
+        "tools": [t["name"] for t in MCP_TOOLS],
+        "client_configs": {
+            "remote_http": {
+                "mcpServers": {
+                    "saferun-ai": {
+                        "url": f"{base_url}/mcp",
+                    }
+                }
+            },
+            "local_stdio": {
+                "mcpServers": {
+                    "saferun-ai": {
+                        "command": "saferun",
+                        "args": ["mcp"],
+                        "env": {"SAFERUN_API_URL": base_url},
+                    }
+                }
+            },
+        },
+    }
+
+
+@app.post("/mcp")
+async def mcp_rpc(request: Request):
+    """JSON-RPC 2.0 MCP endpoint for AI agents and IDEs."""
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": "Invalid JSON payload"},
+            },
+        )
+
+    response = mcp_server.handle_payload(payload)
+    if response is None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return JSONResponse(content=response)
 
 
 # Serve static frontend files (must be after all API routes)

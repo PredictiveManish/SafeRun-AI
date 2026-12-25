@@ -1,13 +1,13 @@
 """
-AST-based static code scanner.
-Detects dangerous imports, calls, patterns, and infinite loops.
+AST-based static security scanner for Python code.
+Detects dangerous imports, calls, sandbox escape chains, obfuscation,
+suspicious paths, and resource-exhaustion patterns with line-level findings.
 """
 
 import ast
-from typing import List
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from typing import Dict, List
 
-# Dangerous patterns
 DANGEROUS_IMPORTS = {
     "os",
     "subprocess",
@@ -15,15 +15,24 @@ DANGEROUS_IMPORTS = {
     "requests",
     "urllib",
     "urllib3",
+    "http",
+    "httpx",
+    "aiohttp",
     "shutil",
     "importlib",
     "pickle",
     "shelve",
+    "marshal",
     "pty",
     "fcntl",
     "ctypes",
     "winreg",
     "msvcrt",
+    "multiprocessing",
+    "ftplib",
+    "smtplib",
+    "telnetlib",
+    "webbrowser",
 }
 
 DANGEROUS_CALLS = {
@@ -35,15 +44,40 @@ DANGEROUS_CALLS = {
     "subprocess.run",
     "subprocess.Popen",
     "subprocess.call",
+    "subprocess.check_output",
+    "subprocess.check_call",
     "os.system",
     "os.popen",
     "os.remove",
     "os.unlink",
     "os.rmdir",
     "os.removedirs",
+    "os.execl",
+    "os.execv",
+    "os.spawnl",
     "shutil.rmtree",
     "shutil.move",
-    "open",  # special handling for write mode
+    "pickle.loads",
+    "pickle.load",
+    "marshal.loads",
+    "yaml.load",
+    "importlib.import_module",
+    "open",
+}
+
+REFLECTION_CALLS = {"getattr", "setattr", "delattr", "globals", "locals", "vars"}
+
+SANDBOX_ESCAPE_DUNDERS = {
+    "__subclasses__",
+    "__bases__",
+    "__mro__",
+    "__globals__",
+    "__builtins__",
+    "__code__",
+    "__closure__",
+    "__loader__",
+    "__spec__",
+    "__import__",
 }
 
 SUSPICIOUS_PATHS = {
@@ -53,48 +87,87 @@ SUSPICIOUS_PATHS = {
     "/var",
     "~/.ssh",
     ".env",
+    "id_rsa",
     "C:\\Windows",
     "C:\\System32",
     "\\System",
     "\\Library",
 }
 
-# Additionl call patterns
 WRITE_MODE_NAMES = {"w", "wb", "a", "ab", "w+", "a+", "x"}
+
+NETWORK_IMPORT_NAMES = {
+    "socket",
+    "requests",
+    "urllib",
+    "urllib3",
+    "http",
+    "httpx",
+    "aiohttp",
+    "ftplib",
+    "smtplib",
+    "telnetlib",
+    "webbrowser",
+}
+
+
+@dataclass
+class ScanFinding:
+    """Line-level security finding from AST analysis."""
+
+    line: int
+    col: int
+    severity: str  # CRITICAL, HIGH, MEDIUM, LOW
+    category: str
+    rule_id: str
+    message: str
+    snippet: str = ""
+
+    def to_dict(self) -> Dict[str, object]:
+        return asdict(self)
 
 
 @dataclass
 class ScanResult:
-    """Result  of static code scan."""
+    """Result of static code scan."""
 
     risk_level: str  # LOW, MEDIUM, HIGH, BLOCKED
     blocked: bool
     warnings: List[str] = field(default_factory=list)
     detected_patterns: List[str] = field(default_factory=list)
+    findings: List[ScanFinding] = field(default_factory=list)
 
 
 class CodeScanner:
-    """AST Scanner for security analysis"""
+    """AST Scanner for Python security analysis."""
 
     def scan(self, code: str) -> ScanResult:
-        """
-        Scan Python code and return risk assessment.
-        """
+        """Scan Python code and return structured risk assessment."""
         if not code or not code.strip():
             return ScanResult(
                 risk_level="LOW",
                 blocked=False,
                 warnings=["Empty code provided"],
                 detected_patterns=["empty"],
+                findings=[],
             )
 
-        # Check code size (heuristic)
-        if len(code) > 100 * 1024:  # 100KB
+        if len(code) > 100 * 1024:
             return ScanResult(
                 risk_level="HIGH",
                 blocked=True,
                 warnings=["Code exceeds maximum size limit"],
                 detected_patterns=["size_exceeded"],
+                findings=[
+                    ScanFinding(
+                        line=1,
+                        col=0,
+                        severity="HIGH",
+                        category="Resource Exhaustion",
+                        rule_id="SR-DOS-001",
+                        message="Code exceeds 100KB maximum size limit.",
+                    )
+                ],
             )
 
         try:
@@ -105,81 +178,174 @@ class CodeScanner:
                 blocked=True,
                 warnings=[f"Syntax error: {str(e)}"],
                 detected_patterns=["syntax_error"],
+                findings=[
+                    ScanFinding(
+                        line=e.lineno or 1,
+                        col=e.offset or 0,
+                        severity="HIGH",
+                        category="Syntax",
+                        rule_id="SR-SYN-001",
+                        message=f"Syntax error: {str(e)}",
+                    )
+                ],
             )
 
-        warnings = []
-        patterns = []
-        risk_score = 0  # 0-10, higher = more dangerous
+        lines = code.splitlines()
+        warnings: List[str] = []
+        patterns: List[str] = []
+        findings: List[ScanFinding] = []
+        risk_score = 0
         blocked = False
 
-        # Analyze AST
+        def add_finding(
+            node: ast.AST,
+            severity: str,
+            category: str,
+            rule_id: str,
+            message: str,
+        ):
+            lineno = getattr(node, "lineno", 1)
+            col = getattr(node, "col_offset", 0)
+            snippet = lines[lineno - 1].strip() if 1 <= lineno <= len(lines) else ""
+            findings.append(
+                ScanFinding(
+                    line=lineno,
+                    col=col,
+                    severity=severity,
+                    category=category,
+                    rule_id=rule_id,
+                    message=message,
+                    snippet=snippet[:120],
+                )
+            )
+
         for node in ast.walk(tree):
-            # Dangerous imports
+            # 1. Dangerous imports
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     name = alias.name.split(".")[0]
-
                     if name in DANGEROUS_IMPORTS:
-                        warnings.append(f"Dangerous import: {name}")
+                        msg = f"Dangerous import: {name}"
+                        warnings.append(msg)
                         patterns.append(f"import_{name}")
                         risk_score += 2
                         blocked = True
+                        category = (
+                            "Network Exfiltration"
+                            if name in NETWORK_IMPORT_NAMES
+                            else "System Access"
+                        )
+                        add_finding(node, "CRITICAL", category, f"SR-IMP-{name.upper()}", msg)
+
             elif isinstance(node, ast.ImportFrom):
                 module = node.module.split(".")[0] if node.module else ""
                 if module in DANGEROUS_IMPORTS:
-                    warnings.append(f"Dangerous import from: {module}")
+                    msg = f"Dangerous import from: {module}"
+                    warnings.append(msg)
                     patterns.append(f"import_from_{module}")
                     risk_score += 2
                     blocked = True
+                    category = (
+                        "Network Exfiltration"
+                        if module in NETWORK_IMPORT_NAMES
+                        else "System Access"
+                    )
+                    add_finding(node, "CRITICAL", category, f"SR-IMP-{module.upper()}", msg)
 
-            # Dangerous function calls
-            if isinstance(node, ast.Call):
+            # 2. Dangerous function calls
+            elif isinstance(node, ast.Call):
                 func_name = self._get_func_name(node.func)
                 if func_name in DANGEROUS_CALLS:
-                    # Special case: open with write mode
                     if func_name == "open":
                         if self._is_write_mode(node):
-                            warnings.append("File write operation detected.")
+                            msg = "File write operation detected."
+                            warnings.append(msg)
                             patterns.append("file_write")
                             risk_score += 2
-                            if not blocked:  # Write may be allowed by policy, but scanner flags as HIGH
-                                blocked = False  # not auto-block; policy decides
+                            add_finding(node, "HIGH", "Filesystem Access", "SR-FS-WRITE", msg)
                         else:
-                            warnings.append(f"Dangerous call: {func_name}")
-                            patterns.append(f"call_{func_name.replace('.', '_')}")
+                            msg = f"Dangerous call: {func_name}"
+                            warnings.append(msg)
+                            patterns.append("call_open")
                             risk_score += 3
                             blocked = True
+                            add_finding(node, "HIGH", "Filesystem Access", "SR-FS-OPEN", msg)
                     else:
-                        warnings.append(f"Dangerous call: {func_name}")
+                        msg = f"Dangerous call: {func_name}"
+                        warnings.append(msg)
                         patterns.append(f"call_{func_name.replace('.', '_')}")
                         risk_score += 3
                         blocked = True
+                        category = (
+                            "Deserialization"
+                            if any(k in func_name for k in ("pickle", "marshal", "yaml"))
+                            else "Code Injection"
+                        )
+                        add_finding(node, "CRITICAL", category, "SR-CALL-001", msg)
+                elif func_name in REFLECTION_CALLS:
+                    msg = f"Dynamic reflection call: {func_name}()"
+                    warnings.append(msg)
+                    patterns.append(f"reflection_{func_name}")
+                    risk_score += 2
+                    add_finding(node, "MEDIUM", "Sandbox Escape", "SR-REF-001", msg)
 
-            # Suspicious string literals (paths) - check all string constants
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                path = node.value
+            # 3. Sandbox escape dunder attribute access
+            elif isinstance(node, ast.Attribute):
+                if node.attr in SANDBOX_ESCAPE_DUNDERS:
+                    msg = f"Sandbox escape dunder access: {node.attr}"
+                    warnings.append(msg)
+                    patterns.append(f"dunder_{node.attr}")
+                    risk_score += 4
+                    blocked = True
+                    add_finding(node, "CRITICAL", "Sandbox Escape", "SR-ESC-001", msg)
+
+            # 4. Suspicious string literals (paths & dunder strings)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                val = node.value
                 for susp in SUSPICIOUS_PATHS:
-                    if susp in path and len(path) > 3:
-                        warnings.append(f"Suspicious path reference: {path[:50]}")
+                    if susp in val and len(val) > 3:
+                        msg = f"Suspicious path reference: {val[:50]}"
+                        warnings.append(msg)
                         patterns.append("suspicious_path")
                         risk_score += 1
+                        add_finding(node, "MEDIUM", "Sensitive Path", "SR-PATH-001", msg)
+                        break
+                if val in SANDBOX_ESCAPE_DUNDERS:
+                    msg = f"Suspicious dunder string literal: {val}"
+                    warnings.append(msg)
+                    patterns.append(f"dunder_str_{val}")
+                    risk_score += 3
+                    blocked = True
+                    add_finding(node, "HIGH", "Sandbox Escape", "SR-ESC-002", msg)
 
-            # Detect infinite loop candidates (while True with no break detection is heuristic)
-            if isinstance(node, ast.While):
+            # 5. Infinite loop detection
+            elif isinstance(node, ast.While):
                 if isinstance(node.test, ast.Constant) and node.test.value is True:
-                    # Check for break/return inside body (simplistic)
                     has_exit = any(
-                        isinstance(sub, (ast.Break, ast.Return))
+                        isinstance(sub, (ast.Break, ast.Return, ast.Raise))
                         for sub in ast.walk(node)
                     )
                     if not has_exit:
-                        warnings.append(
-                            "Potential infinite loop: 'while True' without break"
-                        )
+                        msg = "Potential infinite loop: 'while True' without break"
+                        warnings.append(msg)
                         patterns.append("infinite_loop")
                         risk_score += 2
+                        add_finding(node, "MEDIUM", "Resource Exhaustion", "SR-DOS-LOOP", msg)
 
-        # Determine risk level (after processing all nodes)
+            # 6. Memory / CPU bomb heuristics
+            elif isinstance(node, ast.BinOp):
+                if (
+                    isinstance(node.op, ast.Pow)
+                    and isinstance(node.right, ast.Constant)
+                    and isinstance(node.right.value, (int, float))
+                    and node.right.value > 100000
+                ):
+                    msg = f"Potential CPU/memory bomb: exponentiation by {node.right.value}"
+                    warnings.append(msg)
+                    patterns.append("resource_bomb_pow")
+                    risk_score += 3
+                    add_finding(node, "HIGH", "Resource Exhaustion", "SR-DOS-POW", msg)
+
         if blocked:
             risk_level = "BLOCKED"
         elif risk_score >= 5:
@@ -189,7 +355,6 @@ class CodeScanner:
         else:
             risk_level = "LOW"
 
-        # Remove duplicates
         warnings = list(dict.fromkeys(warnings))
         patterns = list(dict.fromkeys(patterns))
 
@@ -198,6 +363,7 @@ class CodeScanner:
             blocked=blocked,
             warnings=warnings,
             detected_patterns=patterns,
+            findings=findings,
         )
 
     def _get_func_name(self, node) -> str:
@@ -205,7 +371,6 @@ class CodeScanner:
         if isinstance(node, ast.Name):
             return node.id
         elif isinstance(node, ast.Attribute):
-            # Recursively build name
             parts = []
             current = node
             while isinstance(current, ast.Attribute):
@@ -223,7 +388,6 @@ class CodeScanner:
             if isinstance(mode_arg, ast.Constant) and isinstance(mode_arg.value, str):
                 return any(mode in mode_arg.value for mode in WRITE_MODE_NAMES)
 
-        # check keyword arg 'mode'
         for kw in call_node.keywords:
             if kw.arg == "mode" and isinstance(kw.value, ast.Constant):
                 if isinstance(kw.value.value, str):

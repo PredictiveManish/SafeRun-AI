@@ -1,4 +1,4 @@
-"""Pydantic schemes for API request/response validation."""
+"""Pydantic schemas for API request/response validation."""
 
 from typing import List, Optional
 from pydantic import BaseModel
@@ -6,6 +6,16 @@ from pydantic import BaseModel
 
 class CodeRequest(BaseModel):
     code: str
+
+
+class FindingEntry(BaseModel):
+    line: int
+    col: int
+    severity: str
+    category: str
+    rule_id: str
+    message: str
+    snippet: str = ""
 
 
 # /scan
@@ -20,6 +30,7 @@ class ScanResponse(BaseModel):
     detected_patterns: List[str]
     policy_violations: List[str]
     explanation: str
+    findings: List[FindingEntry] = []
 
 
 # /execute
@@ -39,6 +50,7 @@ class ExecuteResponse(BaseModel):
     exit_code: Optional[int]
     container_status: str
     explanation: str
+    backend: str = "isolated_process"
 
 
 # /history
@@ -60,6 +72,8 @@ class HistoryEntry(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     service: str
+    sandbox_backend: Optional[str] = None
+    isolation_layers: List[str] = []
 
 
 # /Info
