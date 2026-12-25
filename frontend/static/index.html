@@ -378,33 +378,41 @@
       document.getElementById('sidebar-mcp-url').textContent = origin + '/mcp';
 
       try {
-        const [healthRes, policyRes, mcpRes] = await Promise.all([
-          fetch('/health'),
-          fetch('/policy'),
-          fetch('/mcp')
+        const [healthRes, policyRes, mcpRes] = await Promise.allSettled([
+          fetch('/health').then(r => r.ok ? r.json() : Promise.reject(r.status)),
+          fetch('/policy').then(r => r.ok ? r.json() : Promise.reject(r.status)),
+          fetch('/mcp').then(r => r.ok ? r.json() : Promise.reject(r.status))
         ]);
-        const health = await healthRes.json();
-        const policyData = await policyRes.json();
-        const mcpData = await mcpRes.json();
 
-        document.getElementById('backend-name').textContent =
-          health.sandbox_backend === 'docker' ? 'Docker Container' : 'Isolated Process + Guard';
-        const layersEl = document.getElementById('isolation-layers');
-        layersEl.innerHTML = (health.isolation_layers || [])
-          .map(l => `<div class="policy-item"><span class="dot blue"></span><span>${escapeHtml(l)}</span></div>`)
-          .join('');
+        if (healthRes.status === 'fulfilled') {
+          const health = healthRes.value;
+          document.getElementById('backend-name').textContent =
+            health.sandbox_backend === 'docker' ? 'Docker Container' : 'Isolated Process + Guard';
+          const layersEl = document.getElementById('isolation-layers');
+          layersEl.innerHTML = (health.isolation_layers || [])
+            .map(l => `<div class="policy-item"><span class="dot blue"></span><span>${escapeHtml(l)}</span></div>`)
+            .join('');
+        } else {
+          document.getElementById('backend-name').textContent = 'Offline / Error';
+        }
 
-        const pol = policyData.policy || {};
-        document.getElementById('lim-time').textContent = `Timeout: ${pol.max_execution_time_seconds ?? 10}s`;
-        document.getElementById('lim-mem').textContent = `Memory: ${pol.max_memory_mb ?? 256} MB`;
-        document.getElementById('lim-net').textContent = `Network: ${pol.network_enabled ? 'Enabled' : 'Disabled'}`;
-        document.getElementById('lim-fs').textContent = `FS Write: ${pol.filesystem_write_enabled ? 'Enabled' : 'Disabled'}`;
+        if (policyRes.status === 'fulfilled') {
+          const pol = policyRes.value.policy || {};
+          document.getElementById('lim-time').textContent = `Timeout: ${pol.max_execution_time_seconds ?? 10}s`;
+          document.getElementById('lim-mem').textContent = `Memory: ${pol.max_memory_mb ?? 256} MB`;
+          document.getElementById('lim-net').textContent = `Network: ${pol.network_enabled ? 'Enabled' : 'Disabled'}`;
+          document.getElementById('lim-fs').textContent = `FS Write: ${pol.filesystem_write_enabled ? 'Enabled' : 'Disabled'}`;
+        }
 
-        document.getElementById('mcp-http-config').textContent =
-          JSON.stringify(mcpData.client_configs.remote_http, null, 2);
-        document.getElementById('mcp-stdio-config').textContent =
-          JSON.stringify(mcpData.client_configs.local_stdio, null, 2);
+        if (mcpRes.status === 'fulfilled') {
+          const mcpData = mcpRes.value;
+          document.getElementById('mcp-http-config').textContent =
+            JSON.stringify(mcpData.client_configs.remote_http, null, 2);
+          document.getElementById('mcp-stdio-config').textContent =
+            JSON.stringify(mcpData.client_configs.local_stdio, null, 2);
+        }
       } catch (e) {
+        console.error('initApp failed:', e);
         document.getElementById('backend-name').textContent = 'Offline / Error';
       }
     }

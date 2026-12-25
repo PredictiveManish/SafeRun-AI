@@ -11,7 +11,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -62,7 +71,9 @@ async def lifespan(app: FastAPI):
     logger.info("Starting SafeRun AI Backend...")
     init_db(settings.database_url)
     info = sandbox.get_backend_info()
-    logger.info(f"Database initialized. Active sandbox backend: {info['active_backend']}")
+    logger.info(
+        f"Database initialized. Active sandbox backend: {info['active_backend']}"
+    )
     if not settings.api_key_list and not settings.allow_anonymous:
         logger.warning(
             "No SAFERUN_API_KEYS configured: /scan, /execute and /history will "

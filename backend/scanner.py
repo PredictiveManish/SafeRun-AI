@@ -288,7 +288,9 @@ class CodeScanner:
                         or target_name in ("__builtins__", "builtins")
                     ):
                         detected_calls.append(attr_name)
-                        msg = f"Dynamic getattr access to '{attr_name}' on {target_name}"
+                        msg = (
+                            f"Dynamic getattr access to '{attr_name}' on {target_name}"
+                        )
                         warnings.append(msg)
                         patterns.append(f"getattr_{attr_name}")
                         risk_score += 4
@@ -321,7 +323,10 @@ class CodeScanner:
                         blocked = True
                         category = (
                             "Deserialization"
-                            if any(k in resolved_name for k in ("pickle", "marshal", "yaml"))
+                            if any(
+                                k in resolved_name
+                                for k in ("pickle", "marshal", "yaml")
+                            )
                             else "Code Injection"
                         )
                         add_finding(node, "CRITICAL", category, "SR-CALL-001", msg)
@@ -351,7 +356,9 @@ class CodeScanner:
                         warnings.append(msg)
                         patterns.append("suspicious_path")
                         risk_score += 1
-                        add_finding(node, "MEDIUM", "Sensitive Path", "SR-PATH-001", msg)
+                        add_finding(
+                            node, "MEDIUM", "Sensitive Path", "SR-PATH-001", msg
+                        )
                         break
                 if val in SANDBOX_ESCAPE_DUNDERS:
                     msg = f"Suspicious dunder string literal: {val}"
@@ -389,9 +396,7 @@ class CodeScanner:
                     warnings.append(msg)
                     patterns.append("resource_bomb_pow")
                     risk_score += 3
-                    add_finding(
-                        node, "HIGH", "Resource Exhaustion", "SR-DOS-POW", msg
-                    )
+                    add_finding(node, "HIGH", "Resource Exhaustion", "SR-DOS-POW", msg)
 
         if blocked:
             risk_level = "BLOCKED"

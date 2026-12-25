@@ -241,7 +241,9 @@ class SafeRunMCPServer:
                     "isError": True,
                 }
 
-            effective_timeout = min(timeout, self.policy_engine.get_max_execution_time())
+            effective_timeout = min(
+                timeout, self.policy_engine.get_max_execution_time()
+            )
             exec_result = self.sandbox.execute(
                 code=code,
                 timeout_seconds=effective_timeout,

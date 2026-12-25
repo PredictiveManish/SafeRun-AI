@@ -36,7 +36,9 @@ def test_scan_without_key_is_rejected(client):
 
 
 def test_scan_with_wrong_key_is_rejected(client):
-    resp = client.post("/scan", json={"code": "print(1)"}, headers={"X-API-Key": "nope"})
+    resp = client.post(
+        "/scan", json={"code": "print(1)"}, headers={"X-API-Key": "nope"}
+    )
     assert resp.status_code == 401
 
 

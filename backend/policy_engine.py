@@ -100,7 +100,8 @@ class PolicyEngine:
 
         # Check network policy
         if not self.policy["network_enabled"] and any(
-            import_name in NETWORK_MODULES for import_name in scan_result.detected_imports
+            import_name in NETWORK_MODULES
+            for import_name in scan_result.detected_imports
         ):
             violations.append(
                 "Network access is disabled by policy but code imports networking module"

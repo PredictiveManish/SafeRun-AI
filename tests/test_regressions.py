@@ -26,6 +26,7 @@ def _make_engine():
 # Fix 1: from-imports produce policy violations
 # ---------------------------------------------------------------------------
 
+
 def test_from_import_policy_violation():
     """`from subprocess import run` must be a policy violation (bug 1)."""
     scanner = CodeScanner()
@@ -52,6 +53,7 @@ def test_plain_import_policy_violation_still_works():
 # ---------------------------------------------------------------------------
 # Fix 2: aliasing bypass
 # ---------------------------------------------------------------------------
+
 
 def test_aliased_eval_is_blocked():
     """f = eval; f(...) must not slip past the scanner (bug 2)."""
@@ -84,6 +86,7 @@ def test_aliased_open_write_mode_detected():
 # Fix 3: open() read mode no longer auto-blocked
 # ---------------------------------------------------------------------------
 
+
 def test_open_read_mode_not_blocked():
     scanner = CodeScanner()
     code = "print(open('data.txt').read())"
@@ -109,6 +112,7 @@ def test_open_write_mode_flagged_not_auto_blocked():
 # ---------------------------------------------------------------------------
 # Fix 4: exact-match call policy
 # ---------------------------------------------------------------------------
+
 
 def test_my_eval_is_not_a_false_positive():
     """A user-defined function named my_eval must not match blocked call 'eval'."""
@@ -137,6 +141,7 @@ def test_dunder_import_call_detected_exactly():
 # ---------------------------------------------------------------------------
 # Fix 5: dynamic builtin access via getattr (string folding)
 # ---------------------------------------------------------------------------
+
 
 def test_getattr_folded_string_bypass_blocked():
     """getattr(__builtins__, 'ev'+'al') must be caught."""
@@ -167,6 +172,7 @@ def test_builtins_import_blocked():
 # ---------------------------------------------------------------------------
 # Existing behavior that must be preserved
 # ---------------------------------------------------------------------------
+
 
 def test_safe_code_still_low_risk():
     scanner = CodeScanner()

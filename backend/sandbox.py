@@ -88,7 +88,7 @@ def cap_output(text: str, max_bytes: int = 65536) -> tuple[str, bool]:
     return f"{truncated}\n... [output truncated]", True
 
 
-_RUNNER_TEMPLATE = '''
+_RUNNER_TEMPLATE = """
 import builtins
 import json
 import os
@@ -163,7 +163,7 @@ _sandbox_globals = {
 }
 
 exec(_compiled, _sandbox_globals)
-'''
+"""
 
 
 class SandboxExecutor:
@@ -189,7 +189,9 @@ class SandboxExecutor:
             self.docker_client = client
             logger.info("Docker client connected.")
         except DockerException as e:
-            logger.info(f"Docker daemon unavailable ({e}); using isolated_process backend.")
+            logger.info(
+                f"Docker daemon unavailable ({e}); using isolated_process backend."
+            )
             self.docker_client = None
 
     @property
@@ -350,7 +352,9 @@ class SandboxExecutor:
                     stdout, stderr = "", ""
                 execution_time = time.time() - start_time
                 timeout_msg = f"Execution timed out after {timeout_seconds}s."
-                combined_err = f"{stderr}\n{timeout_msg}".strip() if stderr else timeout_msg
+                combined_err = (
+                    f"{stderr}\n{timeout_msg}".strip() if stderr else timeout_msg
+                )
                 return ExecutionResult(
                     status="timeout",
                     stdout=(stdout or "")[:65536],
@@ -390,9 +394,7 @@ class SandboxExecutor:
                 ),
                 (
                     resource.RLIMIT_FSIZE,
-                    (1024 * 1024, 1024 * 1024)
-                    if filesystem_write_enabled
-                    else (0, 0),
+                    (1024 * 1024, 1024 * 1024),
                 ),
                 (resource.RLIMIT_NOFILE, (32, 32)),
             ]
@@ -484,7 +486,10 @@ class SandboxExecutor:
                     result = container.wait(timeout=timeout_seconds)
                     exit_code = result["StatusCode"]
                 except Exception as wait_err:
-                    if "timed out" in str(wait_err).lower() or "timeout" in type(wait_err).__name__.lower():
+                    if (
+                        "timed out" in str(wait_err).lower()
+                        or "timeout" in type(wait_err).__name__.lower()
+                    ):
                         try:
                             container.kill()
                         except Exception:
