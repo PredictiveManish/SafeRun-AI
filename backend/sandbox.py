@@ -168,12 +168,14 @@ exec(_compiled, _sandbox_globals)
 
 class SandboxExecutor:
     """
-    Executes Python code in the strongest available sandbox backend:
-    - Docker container (read-only rootfs, network=none, cap-drop=ALL, pids-limit=64)
-    - Isolated Python subprocess (python -I, OS rlimits on POSIX, runtime import/builtin guard)
+    Executes Python code in an isolated sandbox.
+    - Default ("docker"): Fails closed if Docker daemon/image is unavailable.
+      Never silently falls back to host execution.
+    - Weak mode ("isolated_process" or allow_weak_sandbox=True):
+      Runs in an isolated Python subprocess (python -I, OS rlimits, runtime guard).
     """
 
-    def __init__(self, image_name: str, mode: str = "auto"):
+    def __init__(self, image_name: str, mode: str = "docker"):
         self.image_name = image_name
         self.mode = mode.lower()
         self.docker_client = None
@@ -189,21 +191,19 @@ class SandboxExecutor:
             self.docker_client = client
             logger.info("Docker client connected.")
         except DockerException as e:
-            logger.info(
-                f"Docker daemon unavailable ({e}); using isolated_process backend."
+            logger.warning(
+                f"Docker daemon unavailable ({e}). Execution will be refused unless weak mode is explicitly selected."
             )
             self.docker_client = None
 
     @property
     def active_backend(self) -> str:
         """Return currently active execution backend name."""
-        if self.mode == "docker":
-            return "docker"
         if self.mode == "isolated_process":
             return "isolated_process"
         if self.docker_client and self._ensure_image():
             return "docker"
-        return "isolated_process"
+        return "docker_unavailable"
 
     def get_backend_info(self) -> Dict[str, object]:
         """Return metadata about sandbox capabilities for health/UI/MCP."""
@@ -217,8 +217,9 @@ class SandboxExecutor:
                 "All Linux capabilities dropped",
                 "Memory, CPU & PIDs limits",
             ]
-        else:
+        elif backend == "isolated_process":
             layers = [
+                "WEAKER MODE: Host subprocess (no container isolation)",
                 "Isolated Python subprocess (python -I)",
                 "Sanitized environment & temporary workspace",
                 "Runtime sys.meta_path import guard",
@@ -227,9 +228,16 @@ class SandboxExecutor:
             ]
             if os.name == "posix":
                 layers.append("POSIX OS rlimits (CPU, RAM, FSIZE, NOFILE)")
+        else:
+            layers = [
+                "Docker sandbox unavailable — host execution refused by default",
+                "Explicit opt-in required for weaker isolated_process mode",
+            ]
         return {
             "active_backend": backend,
+            "mode": self.mode,
             "docker_available": self.docker_client is not None,
+            "weak_mode": backend == "isolated_process",
             "isolation_layers": layers,
         }
 
@@ -243,8 +251,13 @@ class SandboxExecutor:
         filesystem_write_enabled: bool = False,
         blocked_imports: Optional[List[str]] = None,
         max_output_bytes: int = 65536,
+        allow_weak_sandbox: bool = False,
     ) -> ExecutionResult:
-        """Execute code using the active sandbox backend."""
+        """
+        Execute code using Docker by default.
+        Refuses to run on the host when Docker is unavailable unless
+        mode='isolated_process' or allow_weak_sandbox=True is explicitly set.
+        """
         backend = self.active_backend
         if backend == "docker":
             return self._execute_docker(
@@ -256,14 +269,29 @@ class SandboxExecutor:
                 filesystem_write_enabled=filesystem_write_enabled,
                 max_output_bytes=max_output_bytes,
             )
-        return self._execute_isolated_process(
-            code=code,
-            timeout_seconds=timeout_seconds,
-            memory_mb=memory_mb,
-            network_enabled=network_enabled,
-            filesystem_write_enabled=filesystem_write_enabled,
-            blocked_imports=blocked_imports,
-            max_output_bytes=max_output_bytes,
+        if backend == "isolated_process" or allow_weak_sandbox:
+            return self._execute_isolated_process(
+                code=code,
+                timeout_seconds=timeout_seconds,
+                memory_mb=memory_mb,
+                network_enabled=network_enabled,
+                filesystem_write_enabled=filesystem_write_enabled,
+                blocked_imports=blocked_imports,
+                max_output_bytes=max_output_bytes,
+            )
+        return ExecutionResult(
+            status="error",
+            stdout="",
+            stderr=(
+                "Execution refused: Docker sandbox is unavailable. SafeRun refuses to run "
+                "untrusted code on the host by default. To opt into the weaker "
+                "process-level sandbox, explicitly set SANDBOX_MODE=isolated_process "
+                "or pass allow_weak_sandbox=true."
+            ),
+            exit_code=-1,
+            execution_time=0.0,
+            container_status="docker_unavailable",
+            backend="docker_unavailable",
         )
 
     def _execute_isolated_process(

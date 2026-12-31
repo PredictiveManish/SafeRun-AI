@@ -67,6 +67,14 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                     "description": "Force execution even if static scan flags risks (use with caution).",
                     "default": False,
                 },
+                "allow_weak_sandbox": {
+                    "type": "boolean",
+                    "description": (
+                        "Explicitly opt into the weaker host-process sandbox when Docker "
+                        "is unavailable (no container isolation)."
+                    ),
+                    "default": False,
+                },
             },
             "required": ["code"],
         },
@@ -221,6 +229,7 @@ class SafeRunMCPServer:
                 raise ValueError("Missing required string argument: 'code'")
             timeout = min(max(int(args.get("timeout_seconds", 10)), 1), 30)
             allow_override = bool(args.get("allow_override", False))
+            allow_weak_sandbox = bool(args.get("allow_weak_sandbox", False))
 
             scan_result = self.scanner.scan(code)
             violations = self.policy_engine.check_code(code, scan_result)
@@ -252,7 +261,18 @@ class SafeRunMCPServer:
                 network_enabled=self.policy_engine.get_network_enabled(),
                 filesystem_write_enabled=self.policy_engine.get_filesystem_write_enabled(),
                 blocked_imports=self.policy_engine.policy.get("blocked_imports"),
+                allow_weak_sandbox=allow_weak_sandbox,
             )
+            if exec_result.container_status == "docker_unavailable":
+                data = {
+                    "status": "refused",
+                    "backend": "docker_unavailable",
+                    "message": exec_result.stderr,
+                }
+                return {
+                    "content": [{"type": "text", "text": json.dumps(data, indent=2)}],
+                    "isError": True,
+                }
             record = self.audit_store.create_record(
                 code=code,
                 scan_risk_level=scan_result.risk_level,

@@ -196,9 +196,14 @@ def check(ctx, file, api_url):
     is_flag=True,
     help="Ask the server to override a block (needs an admin key).",
 )
+@click.option(
+    "--allow-weak-sandbox",
+    is_flag=True,
+    help="Explicitly opt into the weaker host-process sandbox if Docker is unavailable.",
+)
 @click.option("--api-key", envvar="SAFERUN_API_KEY", default=None, help="API key.")
 @click.pass_context
-def run(ctx, file, api_url, override, api_key):
+def run(ctx, file, api_url, override, allow_weak_sandbox, api_key):
     """Execute a Python file in the sandbox."""
     if api_url:
         global API_BASE
@@ -211,12 +216,22 @@ def run(ctx, file, api_url, override, api_key):
     if override:
         click.secho("Override enabled: bypassing safety blocks.", fg="yellow")
 
+    if allow_weak_sandbox:
+        click.secho(
+            "Weak sandbox opt-in enabled: will use process-level isolation if Docker is unavailable.",
+            fg="yellow",
+        )
+
     click.echo(f"Running {filename} in sandbox...")
 
     try:
         resp = requests.post(
             f"{API_BASE}/execute",
-            json={"code": code, "override": override},
+            json={
+                "code": code,
+                "override": override,
+                "allow_weak_sandbox": allow_weak_sandbox,
+            },
             headers=auth_headers(),
             timeout=30,
         )

@@ -63,12 +63,34 @@ def test_scanner_detects_dunder_jailbreak_with_line():
     assert res.findings[0].category == "Sandbox Escape"
 
 
-def test_api_health_policy_scan_and_execute():
+def test_default_docker_mode_refuses_without_docker():
+    sandbox = SandboxExecutor(image_name="saferun-sandbox:latest", mode="docker")
+    sandbox.docker_client = None  # simulate missing Docker daemon
+    assert sandbox.active_backend == "docker_unavailable"
+
+    refused = sandbox.execute("print(1 + 1)", timeout_seconds=5)
+    assert refused.status == "error"
+    assert refused.container_status == "docker_unavailable"
+    assert "refused" in refused.stderr.lower()
+
+    opted_in = sandbox.execute(
+        "print(1 + 1)", timeout_seconds=5, allow_weak_sandbox=True
+    )
+    assert opted_in.status == "success"
+    assert opted_in.stdout.strip() == "2"
+    assert opted_in.backend == "isolated_process"
+
+
+def test_api_health_policy_scan_and_execute(monkeypatch):
     headers = {"X-API-Key": "test-key", "X-Admin-Key": "test-admin-key"}
     with TestClient(app) as client:
         h = client.get("/health")
         assert h.status_code == 200
-        assert h.json()["sandbox_backend"] in ("docker", "isolated_process")
+        assert h.json()["sandbox_backend"] in (
+            "docker",
+            "isolated_process",
+            "docker_unavailable",
+        )
 
         p = client.get("/policy")
         assert p.status_code == 200
@@ -80,13 +102,33 @@ def test_api_health_policy_scan_and_execute():
         assert scan.status_code == 200
         assert scan.json()["risk_level"] == "LOW"
 
-        exe = client.post("/execute", json={"code": "print(6 * 7)"}, headers=headers)
+        # Simulate Docker unavailable in default fail-closed mode -> 503 refused
+        from backend import main as main_mod
+
+        monkeypatch.setattr(main_mod.sandbox, "docker_client", None)
+        monkeypatch.setattr(main_mod.sandbox, "mode", "docker")
+
+        refused = client.post("/execute", json={"code": "print(6 * 7)"}, headers=headers)
+        assert refused.status_code == 503
+
+        # Explicit opt-in to weaker process mode -> 200
+        exe = client.post(
+            "/execute",
+            json={"code": "print(6 * 7)", "allow_weak_sandbox": True},
+            headers=headers,
+        )
         assert exe.status_code == 200
         assert exe.json()["status"] == "success"
         assert exe.json()["stdout"].strip() == "42"
+        assert exe.json()["backend"] == "isolated_process"
 
 
-def test_mcp_http_endpoints():
+def test_mcp_http_endpoints(monkeypatch):
+    from backend import main as main_mod
+
+    monkeypatch.setattr(main_mod.sandbox, "docker_client", None)
+    monkeypatch.setattr(main_mod.sandbox, "mode", "docker")
+
     with TestClient(app) as client:
         disc = client.get("/mcp")
         assert disc.status_code == 200
@@ -123,7 +165,7 @@ def test_mcp_http_endpoints():
         assert call_scan.status_code == 200
         assert '"blocked": true' in call_scan.json()["result"]["content"][0]["text"]
 
-        call_exec = client.post(
+        call_refused = client.post(
             "/mcp",
             json={
                 "jsonrpc": "2.0",
@@ -135,5 +177,25 @@ def test_mcp_http_endpoints():
                 },
             },
         )
+        assert call_refused.status_code == 200
+        assert call_refused.json()["result"]["isError"] is True
+        assert "docker_unavailable" in call_refused.json()["result"]["content"][0]["text"]
+
+        call_exec = client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": {
+                    "name": "execute_python_sandbox",
+                    "arguments": {
+                        "code": "print('hello mcp')",
+                        "allow_weak_sandbox": True,
+                    },
+                },
+            },
+        )
         assert call_exec.status_code == 200
+        assert call_exec.json()["result"]["isError"] is False
         assert "hello mcp" in call_exec.json()["result"]["content"][0]["text"]

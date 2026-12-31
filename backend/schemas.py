@@ -37,6 +37,7 @@ class ScanResponse(BaseModel):
 class ExecuteRequest(BaseModel):
     code: str
     override: bool = False
+    allow_weak_sandbox: bool = False
 
 
 class ExecuteResponse(BaseModel):
@@ -77,6 +78,7 @@ class HealthResponse(BaseModel):
     status: str
     service: str
     sandbox_backend: Optional[str] = None
+    weak_mode: bool = False
     isolation_layers: List[str] = []
 
 

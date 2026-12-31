@@ -14,7 +14,7 @@ services:
       - key: SANDBOX_IMAGE
         value: ghcr.io/predictivemanish/saferun-ai-sandbox:latest
       - key: SANDBOX_MODE
-        value: auto
+        value: isolated_process
       - key: SAFERUN_ALLOW_ANONYMOUS
         value: "1"
       - key: PYTHONUNBUFFERED

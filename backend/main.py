@@ -109,6 +109,7 @@ async def health():
         status="ok",
         service="SafeRun AI Backend",
         sandbox_backend=str(info["active_backend"]),
+        weak_mode=bool(info.get("weak_mode", False)),
         isolation_layers=list(info["isolation_layers"]),
     )
 
@@ -196,6 +197,7 @@ async def execute_code(
             filesystem_write_enabled=policy_engine.get_filesystem_write_enabled(),
             blocked_imports=policy_engine.policy.get("blocked_imports"),
             max_output_bytes=settings.max_output_bytes,
+            allow_weak_sandbox=request.allow_weak_sandbox,
         )
     except Exception as e:
         logger.exception("Sandbox execution failed")
@@ -205,6 +207,12 @@ async def execute_code(
         )
     finally:
         _exec_slots.release()
+
+    if exec_result.container_status == "docker_unavailable":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=exec_result.stderr,
+        )
 
     audit_store.create_record(
         code=request.code,

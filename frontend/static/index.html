@@ -531,10 +531,16 @@
           </div>
 
           <div class="editor-footer">
-            <label class="override-label">
-              <input type="checkbox" id="override-checkbox">
-              <span>Override static block (test runtime guard)</span>
-            </label>
+            <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
+              <label class="override-label">
+                <input type="checkbox" id="override-checkbox">
+                <span>Override static block</span>
+              </label>
+              <label class="override-label" title="Run in isolated Python subprocess if Docker is unavailable (no container isolation)">
+                <input type="checkbox" id="weak-sandbox-checkbox">
+                <span>Use weaker process mode</span>
+              </label>
+            </div>
             <div style="display:flex; gap:8px; align-items:center;">
               <button class="btn btn-secondary" onclick="scanCode()" id="scan-btn">Scan AST</button>
               <button class="btn btn-primary" onclick="executeCode()" id="run-btn">
@@ -684,9 +690,21 @@
       const dot = document.getElementById('status-dot');
       if (healthRes.status === 'fulfilled') {
         const health = healthRes.value;
-        dot.classList.add('live');
-        document.getElementById('backend-name').textContent =
-          health.sandbox_backend === 'docker' ? 'Docker Sandbox' : 'Isolated Process';
+        if (health.sandbox_backend === 'docker') {
+          dot.classList.add('live');
+          document.getElementById('backend-name').textContent = 'Docker Sandbox';
+        } else if (health.sandbox_backend === 'isolated_process') {
+          dot.style.background = 'var(--amber)';
+          document.getElementById('backend-name').textContent = 'Weak Mode · Process';
+          const weakCb = document.getElementById('weak-sandbox-checkbox');
+          if (weakCb) {
+            weakCb.checked = true;
+            weakCb.disabled = true;
+          }
+        } else {
+          dot.classList.add('err');
+          document.getElementById('backend-name').textContent = 'Docker Unavailable';
+        }
         if (health.isolation_layers?.length) {
           document.getElementById('isolation-summary').textContent =
             health.isolation_layers.slice(0, 3).join(' · ');
@@ -738,12 +756,17 @@
 
     async function executeCode() {
       const override = document.getElementById('override-checkbox').checked;
+      const allowWeak = document.getElementById('weak-sandbox-checkbox').checked;
       setBusy(true, 'Executing...');
       try {
         const res = await fetch('/execute', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: codeInput.value, override })
+          body: JSON.stringify({
+            code: codeInput.value,
+            override,
+            allow_weak_sandbox: allowWeak
+          })
         });
         const data = await res.json();
         if (!res.ok) {
